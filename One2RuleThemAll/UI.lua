@@ -127,6 +127,7 @@ end
 local TABS = {
   { key = "overview", label = "Overview" },
   { key = "chars", label = "Characters" },
+  { key = "quests", label = "Quests" },
   { key = "goals", label = "Goals" },
   { key = "deaths", label = "Deaths" },
   { key = "timeline", label = "Timeline" },
@@ -163,8 +164,8 @@ function UI:CreateWindow()
   win.tabs = {}
   for i, def in ipairs(TABS) do
     local b = CreateFrame("Button", nil, win, "UIPanelButtonTemplate")
-    b:SetSize(112, 22)
-    b:SetPoint("TOPLEFT", 16 + (i - 1) * 118, -46)
+    b:SetSize(94, 22)
+    b:SetPoint("TOPLEFT", 16 + (i - 1) * 98, -46)
     b:SetText(def.label)
     b:SetScript("OnClick", function() UI:SelectTab(def.key) end)
     b.key = def.key
@@ -193,6 +194,7 @@ function UI:CreateWindow()
 
   self.win = win
   self:CreateGoalsPanel()
+  self:CreateQuestsPanel()
   win:SetScript("OnShow", function() UI:Refresh() end)
 end
 
@@ -291,6 +293,190 @@ function UI:RenderGoals()
   else
     p.more:SetText("")
   end
+end
+
+---------------------------------------------------------------------------
+-- Quests panel: distance + direction, compact or extended rows
+---------------------------------------------------------------------------
+local QROWS = 14
+
+local function LevelColor(level)
+  local c = level and Get(_G.GetQuestDifficultyColor, level)
+  if type(c) == "table" and c.r then
+    return string.format("|cff%02x%02x%02x", c.r * 255, c.g * 255, c.b * 255)
+  end
+  return WHITE
+end
+
+function UI:CreateQuestsPanel()
+  local p = CreateFrame("Frame", nil, self.win)
+  p:SetPoint("TOPLEFT", 20, -78)
+  p:SetPoint("BOTTOMRIGHT", -20, 16)
+  p:Hide()
+
+  p.header = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  p.header:SetPoint("TOPLEFT", 2, -4)
+  p.header:SetWidth(CONTENT_W - 140)
+  p.header:SetJustifyH("LEFT")
+
+  p.mode = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
+  p.mode:SetSize(126, 20)
+  p.mode:SetPoint("TOPRIGHT", 0, 0)
+  p.mode:SetScript("OnClick", function()
+    ns.settings.questView = ns.settings.questView == "extended" and "compact" or "extended"
+    UI:LayoutQuestRows()
+    UI:RenderQuests()
+    ns.Quests:UpdateArrow()
+  end)
+
+  p.rows = {}
+  for i = 1, QROWS do
+    local row = CreateFrame("Button", nil, p)
+    row:SetWidth(CONTENT_W)
+    row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    local hl = row:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    ColorTex(hl, 1, 1, 1, 0.08)
+    row.sel = row:CreateTexture(nil, "BACKGROUND")
+    row.sel:SetAllPoints()
+    ColorTex(row.sel, 0.9, 0.7, 0.15, 0.12)
+
+    row.arrow = row:CreateTexture(nil, "ARTWORK")
+    row.arrow:SetSize(18, 18)
+    ns.Quests.SetArrowTexture(row.arrow)
+
+    row.title = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    row.title:SetJustifyH("LEFT")
+    row.title:SetWordWrap(false)
+    row.dist = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    row.dist:SetJustifyH("RIGHT")
+    row.detail = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    row.detail:SetJustifyH("LEFT")
+    row.detail:SetWordWrap(false)
+
+    row:SetScript("OnClick", function(self, button)
+      if not self.questID then return end
+      if button == "RightButton" or ns.settings.arrow.questID == self.questID then
+        ns.Quests.SetTarget(nil)
+      else
+        ns.Quests.SetTarget(self.questID)
+      end
+    end)
+    row:SetScript("OnEnter", function(self)
+      local e = self.questID and ns.Quests.Find(self.questID)
+      if not e then return end
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      GameTooltip:AddLine(e.title, 1, 0.82, 0)
+      if e.zone then GameTooltip:AddLine(e.zone, 0.7, 0.7, 0.7) end
+      for _, o in ipairs(e.objectives or {}) do GameTooltip:AddLine(o, 1, 1, 1) end
+      if e.complete then GameTooltip:AddLine("Ready to turn in", 0.25, 1, 0.25) end
+      GameTooltip:AddLine(" ")
+      GameTooltip:AddLine(ns.Quests.Describe(e) .. (e.source and ("  (" .. ns.Quests.SourceLabel(e) .. ")") or ""), 0.9, 0.9, 0.9)
+      GameTooltip:AddLine("Click: point the arrow here   Right-click: nearest", 0.6, 0.6, 0.6)
+      GameTooltip:Show()
+    end)
+    row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    p.rows[i] = row
+  end
+
+  p.footer = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  p.footer:SetPoint("BOTTOMLEFT", 2, 0)
+  p.footer:SetWidth(CONTENT_W)
+  p.footer:SetJustifyH("LEFT")
+  self.questsPanel = p
+  self:LayoutQuestRows()
+end
+
+function UI:LayoutQuestRows()
+  local p = self.questsPanel
+  local ext = ns.settings.questView == "extended"
+  local h = ext and 38 or 22
+  self.questRowsVisible = ext and 8 or QROWS
+  p.mode:SetText(ext and "Compact view" or "Extended view")
+  for i, row in ipairs(p.rows) do
+    row:SetHeight(h)
+    row:ClearAllPoints()
+    row:SetPoint("TOPLEFT", 0, -26 - (i - 1) * (h + 2))
+    row.arrow:ClearAllPoints()
+    row.arrow:SetPoint(ext and "TOPLEFT" or "LEFT", 4, ext and -2 or 0)
+    row.title:ClearAllPoints()
+    row.dist:ClearAllPoints()
+    if ext then
+      row.title:SetPoint("TOPLEFT", 28, -3)
+      row.dist:SetPoint("TOPRIGHT", -4, -4)
+      row.title:SetPoint("TOPRIGHT", -190, -3)
+      row.detail:ClearAllPoints()
+      row.detail:SetPoint("TOPLEFT", 28, -20)
+      row.detail:SetPoint("TOPRIGHT", -4, -20)
+      row.detail:Show()
+    else
+      row.title:SetPoint("LEFT", 28, 0)
+      row.title:SetPoint("RIGHT", -190, 0)
+      row.dist:SetPoint("RIGHT", -4, 0)
+      row.detail:Hide()
+    end
+    if i > self.questRowsVisible then row:Hide() end
+  end
+end
+
+function UI:RenderQuests()
+  local p, Q = self.questsPanel, ns.Quests
+  local ext = ns.settings.questView == "extended"
+  local list = Q.list
+  local target = ns.settings.arrow.questID
+
+  if #list == 0 then
+    p.header:SetText("Your quest log is empty.")
+  elseif not Q.hasPosition then
+    p.header:SetText("Your position isn't available here (instance or restricted area).")
+  else
+    p.header:SetText(#list .. " quests, nearest first. Click one to point the arrow at it.")
+  end
+
+  for i, row in ipairs(p.rows) do
+    local e = i <= self.questRowsVisible and list[i]
+    if e then
+      row.questID = e.questID
+      local lvl = e.level and e.level > 0 and (LevelColor(e.level) .. "[" .. e.level .. "]|r ") or ""
+      local mark = (target == e.questID) and (ns.C .. ">> |r") or ""
+      local done = e.complete and "  |cff40ff40(turn in)|r" or ""
+      row.title:SetText(mark .. lvl .. e.title .. done)
+      row.dist:SetText(Q.Describe(e))
+      if e.dist then
+        row.arrow:Show()
+        row.arrow:SetRotation(e.rel or e.theta)
+        if e.complete then row.arrow:SetVertexColor(0.3, 1, 0.3) else row.arrow:SetVertexColor(1, 0.82, 0.1) end
+      else
+        row.arrow:Hide()
+      end
+      if target == e.questID then row.sel:Show() else row.sel:Hide() end
+      if ext then
+        local parts = {}
+        if e.zone then parts[#parts + 1] = e.zone end
+        if e.source then parts[#parts + 1] = Q.SourceLabel(e) end
+        if e.objectives and #e.objectives > 0 then parts[#parts + 1] = table.concat(e.objectives, ", ") end
+        row.detail:SetText(table.concat(parts, GREY .. "  -  |r"))
+      end
+      row:Show()
+    else
+      row.questID = nil
+      row:Hide()
+    end
+  end
+
+  local hidden = #list - self.questRowsVisible
+  local unknown = 0
+  for _, e in ipairs(list) do if not e.dist and not e.fixedDist then unknown = unknown + 1 end end
+  local foot = {}
+  if hidden > 0 then foot[#foot + 1] = "+" .. hidden .. " more" .. (ext and " (compact view shows more)" or "") end
+  if unknown > 0 then
+    foot[#foot + 1] = unknown .. " without a known location: accept or progress them once and the addon remembers where."
+  end
+  p.footer:SetText(table.concat(foot, "   "))
+end
+
+function UI:RenderQuestsIfShown()
+  if self.win and self.win:IsShown() and ns.settings.tab == "quests" then self:RenderQuests() end
 end
 
 ---------------------------------------------------------------------------
@@ -460,13 +646,15 @@ function UI:Refresh()
   local win = self.win
   if not (win and win:IsShown()) then return end
   local key = ns.settings.tab or "overview"
+  self.goalsPanel:SetShown(key == "goals")
+  self.questsPanel:SetShown(key == "quests")
+  win.scroll:SetShown(key ~= "goals" and key ~= "quests")
   if key == "goals" then
-    win.scroll:Hide()
-    self.goalsPanel:Show()
     self:RenderGoals()
+  elseif key == "quests" then
+    self:LayoutQuestRows()
+    self:RenderQuests()
   else
-    self.goalsPanel:Hide()
-    win.scroll:Show()
     self:SetText((RENDER[key] or Overview)())
   end
 end

@@ -12,6 +12,8 @@ One addon to rule them all, built for **WoW Forever** (interface 16001).
 | **Goals** | Per-character goal list. "Reach level 40" or "Save 100g" track and complete themselves. |
 | **Deaths** | A death journal: where, what level, what you were fighting, top killers, deadliest zones, and a **lesson** for every death. |
 | **Timeline** | Exact played time per level, compared with the fastest any of your characters did it. Account records are announced when you level. |
+| **Quests** | Every quest in your log, nearest first, with distance in yards and direction ("312 yd ahead-left (NW)"), plus a floating arrow pointing at the quest you click (or the nearest). **Compact** view: one line per quest. **Extended** view: adds zone, location source and live objectives. Uses the game's quest markers when it has them, otherwise positions the addon learns (where you accepted the quest, where you last made progress). |
+| **Map markers** | Quest markers on the world map with live distance labels (`!` = in progress, `?` = turn in), and a line from you to the arrow's quest. Click a marker to target it. Works on zone, continent and city maps. `/o2r mappins` toggles it. |
 | **Auto-sell junk** | Opening any merchant sells every grey item automatically and prints what you earned. Lifetime junk gold is tracked. `/o2r junk` toggles it. |
 | **Danger guard** | Warns when you target skull-level enemies, mobs +3 levels or more, elites, bosses or hostile players. |
 
@@ -22,6 +24,9 @@ One addon to rule them all, built for **WoW Forever** (interface 16001).
 /o2r goal add <text> add a goal         /o2r goal list | done <n> | undo <n> | del <n>
 /o2r guard [on|off]  danger warnings    /o2r hud | lock | scale <0.5-2>
 /o2r junk [on|off]   auto-sell greys at merchants
+/o2r quests          quest distance list   /o2r arrow  show/hide quest arrow
+/o2r view [compact|extended]  quest list/arrow/map label detail
+/o2r mappins         quest markers on the world map
 /o2r reset           restart session    /o2r help
 ```
 

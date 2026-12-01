@@ -199,12 +199,15 @@ local DEFAULTS = {
     guard = { enabled = true, levelDiff = 3, sound = true, elites = true, players = true },
     coach = { chatTips = true },
     junk = { enabled = true },
+    arrow = { shown = true, locked = false },
+    mapPins = { shown = true },
+    questView = "compact",
   },
   chars = {},
 }
 
 local CHAR_DEFAULTS = {
-  levels = {}, deaths = {}, goals = {},
+  levels = {}, deaths = {}, goals = {}, questPos = {},
   kills = 0, quests = 0, bestDPS = 0, xpEarned = 0,
 }
 

@@ -213,6 +213,20 @@ Each enemy only triggers one warning in a row, so retargeting the same mob doesn
 
 ---
 
+## Quests: distance and direction
+
+The **Quests** tab lists every quest in your log, **nearest first**. Each one shows its distance in yards and a direction relative to the way you are facing, like `312 yd ahead-left (NW)`. A small arrow on each row turns as you turn. Finished quests show green with *turn in*.
+
+**Click a quest** and a floating **quest arrow** points at it, with its name and distance. It says *you're there* when you arrive. Right-click a row to go back to pointing at the nearest quest. Left-click the arrow to open the list, right-click it to lock its position.
+
+**Compact or extended.** Compact view shows one line per quest, fitting 14 on screen. Extended view adds the zone, where the location comes from, and live objective progress (`Kobold Vermin slain: 3/8`). Switch with the button in the tab or `/o2r view`.
+
+**On the world map.** Every located quest gets a marker on the world map: `!` while in progress, `?` when it's ready to turn in. Each is labelled with your live distance, and in extended view with the quest name too. The quest the arrow points at glows, and a gold line runs from you to it. Click a marker to make it the target. Markers work on zone, continent and city maps and stay the same size when you zoom. `/o2r mappins` toggles them.
+
+**Where locations come from**, best first: the game's own quest marker on your map, the game's route waypoint toward another zone, or positions the addon **learns**: where you last made progress on the quest, and where you accepted it (usually the quest giver and turn-in). Every row says which source it uses. In instances, where your position is hidden, the list and arrow pause.
+
+---
+
 ## Auto-sell junk
 
 Never sell grey items by hand again. The moment you open **any merchant**, One2RuleThemAll sells every grey (Poor quality) item in your bags. Items are sold one by one with a short pause, so the server never rejects them as busy. Each item is checked again right before it is sold. When it's done you get one chat line: `sold 9 junk items for 1g 12s`.
@@ -265,6 +279,10 @@ WoW Forever is different from both Retail and Classic. It uses the modern addon 
 | `/o2r goal del <n>` | Delete a goal |
 | `/o2r guard [on\|off]` | Toggle the Danger Guard |
 | `/o2r junk [on\|off]` | Toggle auto-selling grey items at merchants |
+| `/o2r quests` | Open the quest distance list |
+| `/o2r arrow` | Show or hide the quest arrow |
+| `/o2r view [compact\|extended]` | Switch quest list, arrow and map label detail |
+| `/o2r mappins` | Show or hide quest markers on the world map |
 | `/o2r hud` | Show or hide the HUD |
 | `/o2r lock` | Lock or unlock the HUD position |
 | `/o2r scale <0.5–2>` | Resize the HUD |

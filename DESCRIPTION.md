@@ -183,7 +183,7 @@ The Coach turns the numbers into advice. It appears on the Overview tab, and eac
 - **Only grinding:** after half an hour of kills with no quests turned in, a reminder that quest XP is usually much faster per hour.
 - **On pace for an account record:** once you are at least a quarter of the way through a level, the Coach projects your finish time. If you are ahead of your account record, it tells you, with both times, so you know a record is within reach.
 - **Low durability:** below 35%, a reminder to repair before your next big pull or dungeon.
-- **Bags almost full:** three or fewer free slots in your normal bags, so vendor grey items before you lose loot.
+- **Bags almost full:** three or fewer free slots in your normal bags. With auto-sell on, any merchant clears your greys.
 - **Several deaths this session:** after two or more deaths, a pointer to the Deaths tab to look for the pattern.
 - **A repeat killer:** when the same enemy has killed this character three or more times, advice to outlevel it, group up or avoid it.
 - **No open goals:** a suggested goal five levels above where you are.
@@ -210,6 +210,14 @@ The Danger Guard watches what you target and warns you before you make a fatal m
 Each enemy only triggers one warning in a row, so retargeting the same mob doesn't spam you. The Guard also remembers the hostile enemies you targeted recently, and that list becomes the "what you were fighting" record if you die.
 
 **Commands:** `/o2r guard` toggles it, and `/o2r guard on` or `/o2r guard off` set it directly.
+
+---
+
+## Auto-sell junk
+
+Never sell grey items by hand again. The moment you open **any merchant**, One2RuleThemAll sells every grey (Poor quality) item in your bags. Items are sold one by one with a short pause, so the server never rejects them as busy. Each item is checked again right before it is sold. When it's done you get one chat line: `sold 9 junk items for 1g 12s`.
+
+Junk gold shows on the Overview for the session, and as a lifetime total per character. Selling stops if you close the merchant or enter combat. Addons can't detect when you are merely *near* a vendor, so the trigger is opening one. `/o2r junk` toggles it.
 
 ---
 
@@ -256,6 +264,7 @@ WoW Forever is different from both Retail and Classic. It uses the modern addon 
 | `/o2r goal done <n>` / `undo <n>` | Mark a goal done or not done |
 | `/o2r goal del <n>` | Delete a goal |
 | `/o2r guard [on\|off]` | Toggle the Danger Guard |
+| `/o2r junk [on\|off]` | Toggle auto-selling grey items at merchants |
 | `/o2r hud` | Show or hide the HUD |
 | `/o2r lock` | Lock or unlock the HUD position |
 | `/o2r scale <0.5–2>` | Resize the HUD |

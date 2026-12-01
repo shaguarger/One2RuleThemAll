@@ -325,7 +325,8 @@ local function Overview()
     end
   end
   add(string.format("Quests %d   Levels %d   Deaths %s%d|r", st.quests, st.levels, st.deaths > 0 and RED or WHITE, st.deaths))
-  add("Gold " .. ns.Money(st.money) .. "   per hour " .. ns.Money(st.moneyPerHour))
+  add("Gold " .. ns.Money(st.money) .. "   per hour " .. ns.Money(st.moneyPerHour) ..
+    ((ns.Session.junkGold or 0) > 0 and ("   junk sold " .. ns.Money(ns.Session.junkGold)) or ""))
   if st.lastFight and st.lastFight.dps then
     add(string.format("Last fight %s DPS over %s   personal best %s", ns.Commas(st.lastFight.dps), ns.Time(st.lastFight.duration), ns.Commas(c.bestDPS or 0)))
   end
@@ -346,6 +347,9 @@ local function Overview()
   add(H("Lifetime"))
   add(string.format("XP earned %s   kills %s   quests %s   deaths %d", ns.Commas(c.xpEarned or 0), ns.Commas(c.kills or 0),
     ns.Commas(c.quests or 0), c.totalDeaths or 0))
+  if (c.junkSold or 0) > 0 then
+    add(string.format("Junk auto-sold: %s items for %s", ns.Commas(c.junkSold), ns.Money(c.junkGold or 0)))
+  end
   return table.concat(out, "\n")
 end
 

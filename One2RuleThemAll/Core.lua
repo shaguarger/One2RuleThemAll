@@ -198,6 +198,7 @@ local DEFAULTS = {
     tab = "overview",
     guard = { enabled = true, levelDiff = 3, sound = true, elites = true, players = true },
     coach = { chatTips = true },
+    junk = { enabled = true },
   },
   chars = {},
 }

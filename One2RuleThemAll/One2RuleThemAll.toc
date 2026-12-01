@@ -15,4 +15,5 @@ Roster.lua
 Guard.lua
 Goals.lua
 Coach.lua
+Junk.lua
 UI.lua

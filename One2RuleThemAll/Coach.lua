@@ -78,7 +78,9 @@ function Coach.Tips(st)
   end
   local free = Coach.FreeBagSlots()
   if free and free <= 3 then
-    add("|cffff8040!|r", free .. " free bag slots left. Vendor grey items now so you don't lose loot.")
+    local junkOn = ns.settings.junk and ns.settings.junk.enabled
+    add("|cffff8040!|r", free .. " free bag slots left. " ..
+      (junkOn and "Talk to any merchant: your greys sell automatically." or "Vendor grey items now so you don't lose loot."))
   end
 
   if st.deaths >= 2 then

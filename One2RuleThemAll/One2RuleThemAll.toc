@@ -1,0 +1,18 @@
+## Interface: 16001
+## Title: |cffe6b422One2RuleThemAll|r
+## Notes: One addon to rule them all: leveling speed, ETA, alts, goals, death lessons and a danger guard. Built for WoW Forever.
+## Author: Arne
+## Version: 1.0.0
+## SavedVariables: One2RuleThemAllDB
+## IconTexture: Interface\Icons\INV_Jewelry_Ring_03
+## AddonCompartmentFunc: One2RuleThemAll_OnAddonCompartmentClick
+## AddonCompartmentFuncOnEnter: One2RuleThemAll_OnAddonCompartmentEnter
+## AddonCompartmentFuncOnLeave: One2RuleThemAll_OnAddonCompartmentLeave
+
+Core.lua
+Session.lua
+Roster.lua
+Guard.lua
+Goals.lua
+Coach.lua
+UI.lua

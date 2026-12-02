@@ -453,10 +453,13 @@ function Q.SetArrowTexture(tex)
   end
 end
 
+-- Size of the big arrow.
+local ARROW_SIZE = 48
+
 function Q:CreateArrow()
   local cfg = ns.settings.arrow
   local f = CreateFrame("Button", "One2RuleThemAllArrow", UIParent)
-  f:SetSize(220, 96)
+  f:SetSize(230, ARROW_SIZE + 48)
   f:SetFrameStrata("MEDIUM")
   f:SetClampedToScreen(true)
   f:SetMovable(true)
@@ -466,18 +469,35 @@ function Q:CreateArrow()
   if cfg.point then f:SetPoint(cfg.point[1], UIParent, cfg.point[2], cfg.point[3], cfg.point[4])
   else f:SetPoint("TOP", UIParent, "TOP", 0, -230) end
 
+  -- dark card so the arrow stays readable over name plates and busy scenes
+  local card = CreateFrame("Frame", nil, f, _G.BackdropTemplateMixin and "BackdropTemplate" or nil)
+  card:SetAllPoints()
+  card:SetFrameLevel(math.max(0, f:GetFrameLevel() - 1))
+  if card.SetBackdrop then
+    card:SetBackdrop({
+      bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+      edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+      tile = true, tileSize = 16, edgeSize = 12,
+      insets = { left = 3, right = 3, top = 3, bottom = 3 },
+    })
+    card:SetBackdropColor(0.02, 0.02, 0.04, 0.94)
+    card:SetBackdropBorderColor(0.9, 0.7, 0.15, 0.9)
+  end
+  card:EnableMouse(false)
+  f.card = card
+
   f.tex = f:CreateTexture(nil, "ARTWORK")
-  f.tex:SetSize(48, 48)
+  f.tex:SetSize(ARROW_SIZE, ARROW_SIZE)
   f.tex:SetPoint("TOP", 0, 0)
   Q.SetArrowTexture(f.tex)
 
   f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   f.title:SetPoint("TOP", f.tex, "BOTTOM", 0, -2)
-  f.title:SetWidth(220)
+  f.title:SetWidth(230)
   f.title:SetWordWrap(false)
   f.info = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   f.info:SetPoint("TOP", f.title, "BOTTOM", 0, -2)
-  f.info:SetWidth(220)
+  f.info:SetWidth(230)
 
   f:SetScript("OnDragStart", function(self) if not cfg.locked then self:StartMoving() end end)
   f:SetScript("OnDragStop", function(self)
@@ -587,16 +607,16 @@ end
 ---------------------------------------------------------------------------
 -- Radar ring: small arrows around the big one for other nearby quests
 ---------------------------------------------------------------------------
-local RADAR_R = 50       -- ring radius
+local RADAR_R = 60       -- ring radius
 local RADAR_MAX = 6
-local RADAR_SPACE = 56   -- extra room above/below the big arrow
+local RADAR_SPACE = 58   -- extra room above/below the big arrow
 
 local function Blip(f, i)
   f.blips = f.blips or {}
   local b = f.blips[i]
   if b then return b end
   b = CreateFrame("Button", nil, f)
-  b:SetSize(20, 20)
+  b:SetSize(26, 26)
   b.tex = b:CreateTexture(nil, "ARTWORK")
   b.tex:SetAllPoints()
   Q.SetArrowTexture(b.tex)
@@ -606,12 +626,12 @@ local function Blip(f, i)
   if font then b.label:SetFont(font, (size or 10) - 1, "OUTLINE") end
   b:SetScript("OnClick", function(self) if self.questID then Q.SetTarget(self.questID) end end)
   b:SetScript("OnEnter", function(self)
-    local e = self.questID and Q.Find(self.questID)
-    if not e then return end
+    if not self.group then return end
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    GameTooltip:AddLine(e.title, 1, 0.82, 0)
-    GameTooltip:AddLine(Q.Describe(e), 1, 1, 1)
-    GameTooltip:AddLine("Click: make this the main arrow", 0.6, 0.6, 0.6)
+    for _, c in ipairs(self.group) do
+      GameTooltip:AddDoubleLine(c.num .. ". " .. c.e.title, Q.Describe(c.e), 1, 0.82, 0, 1, 1, 1)
+    end
+    GameTooltip:AddLine("Click: make the nearest one the main arrow", 0.6, 0.6, 0.6)
     GameTooltip:Show()
   end)
   b:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -619,32 +639,169 @@ local function Blip(f, i)
   return b
 end
 
+local MERGE_ANGLE = 0.45  -- radians (~26 deg): closer than this = one blip
+
+local function ShortDist(d)
+  if d >= 1000 then return string.format("%.1fk", d / 1000) end
+  return tostring(math.floor(d + 0.5))
+end
+
 local function DrawRadar(f, main)
   local shown = 0
   if main and ns.settings.arrow.radar then
+    -- candidates: next route steps (or nearest quests), excluding the target
     local source = (ns.settings.route.enabled and Q.route and #Q.route > 1) and Q.route or Q.list
+    local cands = {}
     for idx, e in ipairs(source) do
-      if shown >= RADAR_MAX then break end
+      if #cands >= 12 then break end
       if e ~= main and e.dist then
-        shown = shown + 1
-        local b = Blip(f, shown)
-        local angle = e.rel or e.theta             -- counter-clockwise from "up"
-        b:ClearAllPoints()
-        b:SetPoint("CENTER", f.tex, "CENTER", -math.sin(angle) * RADAR_R, math.cos(angle) * RADAR_R)
-        b.tex:SetRotation(angle)
-        if e.isWaypoint then b.tex:SetVertexColor(0.5, 0.8, 1)
-        elseif e.complete then b.tex:SetVertexColor(0.3, 1, 0.3)
-        else b.tex:SetVertexColor(1, 0.82, 0.1, 0.85) end
-        local num = e.step or idx
-        b.label:SetText(num .. " |cffbbbbbb" .. (e.dist >= 1000 and string.format("%.1fk", e.dist / 1000)
-          or math.floor(e.dist + 0.5)) .. "|r")
-        b.questID = e.questID
-        b:Show()
+        cands[#cands + 1] = { e = e, num = e.step or idx, angle = (e.rel or e.theta) % (math.pi * 2) }
       end
+    end
+    -- merge blips that point the same way into one
+    table.sort(cands, function(a, b) return a.angle < b.angle end)
+    local groups = {}
+    for _, c in ipairs(cands) do
+      local g = groups[#groups]
+      if g and c.angle - g.last < MERGE_ANGLE then
+        g.items[#g.items + 1] = c
+        g.last = c.angle
+      else
+        groups[#groups + 1] = { items = { c }, last = c.angle }
+      end
+    end
+    -- wrap-around: first and last group may touch across 0/360 degrees
+    if #groups > 1 then
+      local first, last = groups[1], groups[#groups]
+      if (first.items[1].angle + math.pi * 2) - last.last < MERGE_ANGLE then
+        for _, c in ipairs(first.items) do last.items[#last.items + 1] = c end
+        table.remove(groups, 1)
+      end
+    end
+
+    for _, g in ipairs(groups) do
+      if shown >= RADAR_MAX then break end
+      shown = shown + 1
+      local b = Blip(f, shown)
+      -- direction: circular mean; nearest item is the click target
+      local sx, sy, nearest, lo, hi = 0, 0, nil, nil, nil
+      for _, c in ipairs(g.items) do
+        sx, sy = sx + math.cos(c.angle), sy + math.sin(c.angle)
+        if not nearest or c.e.dist < nearest.e.dist then nearest = c end
+        lo = (not lo or c.num < lo) and c.num or lo
+        hi = (not hi or c.num > hi) and c.num or hi
+      end
+      local angle = atan2(sy, sx)
+      b:ClearAllPoints()
+      b:SetPoint("CENTER", f.tex, "CENTER", -math.sin(angle) * RADAR_R, math.cos(angle) * RADAR_R)
+      b.tex:SetRotation(angle)
+      local e = nearest.e
+      if e.isWaypoint then b.tex:SetVertexColor(0.5, 0.8, 1)
+      elseif e.complete then b.tex:SetVertexColor(0.3, 1, 0.3)
+      else b.tex:SetVertexColor(1, 0.82, 0.1, 0.9) end
+      local nums = (#g.items == 1) and tostring(lo) or (lo .. "-" .. hi)
+      b.label:SetText(nums .. " |cffbbbbbb" .. ShortDist(e.dist) .. "|r")
+      b.questID = e.questID
+      b.group = g.items
+      b:Show()
     end
   end
   for i = shown + 1, #(f.blips or {}) do f.blips[i]:Hide() end
   return shown > 0
+end
+
+---------------------------------------------------------------------------
+-- Quest list under the arrow: every quest with mini arrow and distance
+---------------------------------------------------------------------------
+local LIST_MAX = 60       -- effectively "all": quest log plus waypoints
+local LIST_H = 14
+
+local function ListRow(f, i)
+  f.list = f.list or {}
+  local r = f.list[i]
+  if r then return r end
+  r = CreateFrame("Button", nil, f)
+  r:SetSize(214, LIST_H)
+  r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  local hl = r:CreateTexture(nil, "HIGHLIGHT")
+  hl:SetAllPoints()
+  if hl.SetColorTexture then hl:SetColorTexture(1, 1, 1, 0.1) else hl:SetTexture(1, 1, 1, 0.1) end
+  r.arrow = r:CreateTexture(nil, "ARTWORK")
+  r.arrow:SetSize(16, 16)
+  r.arrow:SetPoint("TOPLEFT", 0, 1)
+  Q.SetArrowTexture(r.arrow)
+  r.dist = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  r.dist:SetPoint("TOPRIGHT", -2, -1)
+  r.dist:SetJustifyH("RIGHT")
+  r.name = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  r.name:SetPoint("TOPLEFT", 16, -1)
+  r.name:SetPoint("RIGHT", r.dist, "LEFT", -4, 0)
+  r.name:SetJustifyH("LEFT")
+  r.name:SetWordWrap(false)
+  -- second line: objectives with progress
+  r.obj = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  r.obj:SetPoint("TOPLEFT", 18, -LIST_H + 1)
+  r.obj:SetPoint("RIGHT", -2, 0)
+  r.obj:SetJustifyH("LEFT")
+  r.obj:SetWordWrap(false)
+  local font, size = r.obj:GetFont()
+  if font then r.obj:SetFont(font, (size or 10) - 1) end
+  r:SetScript("OnClick", function(self, button)
+    if not self.questID then return end
+    if button == "RightButton" then Q.SetTarget(nil) else Q.SetTarget(self.questID) end
+  end)
+  f.list[i] = r
+  return r
+end
+
+-- Lays the list out below `rowsAbove` objective rows; returns its height.
+-- "3/8 Kobold Vermin slain  ·  0/1 Huge Gnoll Claw", finished parts green
+local function ObjectiveLine(e)
+  if not e.objData or #e.objData == 0 then return "" end
+  local parts = {}
+  for _, o in ipairs(e.objData) do
+    parts[#parts + 1] = (o.finished and "|cff40ff40" or (o.have > 0 and "|cffffd060" or "|cff9d9d9d")) .. o.text .. "|r"
+  end
+  return table.concat(parts, "|cff666666  ·  |r")
+end
+
+local function FillList(f, rowsAbove)
+  local n = 0
+  local y = -8 - rowsAbove * ROW_H
+  local withObj = ns.settings.arrow.objectives
+  if ns.settings.arrow.list then
+    local target = Q.Target()
+    for _, e in ipairs(Q.list) do
+      if n >= LIST_MAX then break end
+      n = n + 1
+      local r = ListRow(f, n)
+      local line = withObj and not e.complete and ObjectiveLine(e) or ""
+      local h = (line ~= "") and (LIST_H + 12) or LIST_H
+      r:SetHeight(h)
+      r:ClearAllPoints()
+      r:SetPoint("TOP", f.info, "BOTTOM", 0, y)
+      y = y - h
+      r.obj:SetText(line)
+      if line ~= "" then r.obj:Show() else r.obj:Hide() end
+      r.questID = e.questID
+      if e.dist then
+        r.arrow:Show()
+        r.arrow:SetRotation(e.rel or e.theta)
+        if e.isWaypoint then r.arrow:SetVertexColor(0.5, 0.8, 1)
+        elseif e.complete then r.arrow:SetVertexColor(0.3, 1, 0.3)
+        else r.arrow:SetVertexColor(1, 0.82, 0.1) end
+      else
+        r.arrow:Hide()
+      end
+      local color = (target and target.questID == e.questID) and ns.C
+        or (e.complete and "|cff40ff40") or (e.isWaypoint and "|cff80ccff") or "|cffdddddd"
+      r.name:SetText((e.step and (e.step .. ". ") or "") .. color .. e.title .. "|r")
+      r.dist:SetText(e.dist and Q.Yards(e.dist) or (e.fixedDist and ("~" .. Q.Yards(e.fixedDist))) or "|cff777777?|r")
+      r:Show()
+    end
+  end
+  for i = n + 1, #(f.list or {}) do f.list[i]:Hide() end
+  return n > 0 and (-y - rowsAbove * ROW_H) or 0
 end
 
 function Q:UpdateArrow()
@@ -656,11 +813,11 @@ function Q:UpdateArrow()
   local e, chosen = Q.Target()
   local rows = 0
   f.tex:Show()
-  f.tex:SetSize(48, 48)
+  f.tex:SetSize(ARROW_SIZE, ARROW_SIZE)
   local radar = ns.settings.arrow.radar and e and e.dist and Q.hasPosition
   local space = radar and RADAR_SPACE or 0
   f.tex:ClearAllPoints()
-  f.tex:SetPoint("TOP", 0, -space)
+  f.tex:SetPoint("TOP", 0, -6 - space)
   f.title:ClearAllPoints()
   f.title:SetPoint("TOP", f.tex, "BOTTOM", 0, -2 - space)
 
@@ -675,7 +832,7 @@ function Q:UpdateArrow()
     f.title:SetText(prefix .. e.title)
     local arrived = e.dist < 15
     if arrived then
-      local pulse = 48 + 8 * math.sin(now * 6)
+      local pulse = ARROW_SIZE + 8 * math.sin(now * 6)
       f.tex:SetSize(pulse, pulse)
       f.tex:SetRotation(0)
       f.tex:SetVertexColor(0.3, 1, 0.3)
@@ -715,7 +872,8 @@ function Q:UpdateArrow()
       FillRows(f, {}, false)
     end
   end
-  f:SetHeight(96 + 2 * space + rows * ROW_H)
+  local listH = FillList(f, rows)
+  f:SetHeight(ARROW_SIZE + 58 + 2 * space + rows * ROW_H + listH)
   f:Show()
 end
 
@@ -745,6 +903,56 @@ function Q.Sonar(now)
 end
 
 ---------------------------------------------------------------------------
+-- Callouts: "Nearest quest: X, 140 yd ahead-left" / "You're near: Y"
+---------------------------------------------------------------------------
+local NEAR = 60            -- yards: "you're near"
+local NEAR_RESET = 120     -- must leave this far before it can fire again
+local NEAREST_MAX = 500    -- only call out a new nearest quest within this range
+local GAP = 6              -- seconds between any two callouts
+
+local lastCallout, lastNearestID = 0, nil
+local announcedNear = {}
+
+local function Where(e)
+  local dir = e.rel and Q.RelWord(e.rel) or Q.Compass(e.theta)
+  return Q.Yards(e.dist) .. " " .. dir
+end
+
+function Q.Callouts(now)
+  if not ns.settings.callouts.enabled or InCombatLockdown() or not Q.hasPosition then return end
+
+  -- reset "near" once you've walked away
+  for id, _ in pairs(announcedNear) do
+    local e = Q.Find(id)
+    if not e or not e.dist or e.dist > NEAR_RESET then announcedNear[id] = nil end
+  end
+  if now - lastCallout < GAP then return end
+
+  -- 1. close to a quest you haven't been told about
+  for _, e in ipairs(Q.list) do
+    if e.dist and e.dist < NEAR and e.dist >= 15 and not announcedNear[e.questID] then
+      announcedNear[e.questID] = true
+      lastCallout = now
+      ns.Alert("You're near: " .. e.title .. "  (" .. Where(e) .. ")", 0.4, 1, 0.4, false)
+      if PlaySound then pcall(PlaySound, (SOUNDKIT and SOUNDKIT.MAP_PING) or 3175, "SFX") end
+      return
+    end
+  end
+
+  -- 2. a different quest became the nearest one
+  local nearest
+  for _, e in ipairs(Q.list) do if e.dist then nearest = e break end end
+  if nearest and nearest.questID ~= lastNearestID then
+    local first = lastNearestID == nil
+    lastNearestID = nearest.questID
+    if not first and nearest.dist <= NEAREST_MAX and nearest.dist >= NEAR then
+      lastCallout = now
+      ns.Alert("Nearest quest: " .. nearest.title .. "  (" .. Where(nearest) .. ")", 1, 0.82, 0.1, false)
+    end
+  end
+end
+
+---------------------------------------------------------------------------
 -- Driver
 ---------------------------------------------------------------------------
 local driver = CreateFrame("Frame")
@@ -762,6 +970,7 @@ driver:SetScript("OnUpdate", function(_, elapsed)
     end
     Q:UpdateArrow()
     Q.Sonar(GetTime())
+    Q.Callouts(GetTime())
     if ns.UI and ns.UI.RenderQuestsIfShown then ns.UI:RenderQuestsIfShown() end
   end)
 end)
@@ -785,6 +994,15 @@ function Q:OnLogin()
     Q:UpdateArrow()
   end)
   ns:Command("way", "x y [name] | clear | list - set a waypoint", Q.WayCommand)
+  ns:Command("callouts", "- 'nearest quest' / 'you're near' messages on/off", function()
+    ns.settings.callouts.enabled = not ns.settings.callouts.enabled
+    ns.Print("quest callouts " .. (ns.settings.callouts.enabled and "|cff40ff40on|r" or "|cffff4040off|r") .. ".")
+  end)
+  ns:Command("list", "- all quests with distance under the arrow on/off", function()
+    ns.settings.arrow.list = not ns.settings.arrow.list
+    ns.Print("quest list under the arrow " .. (ns.settings.arrow.list and "shown." or "hidden."))
+    Q:UpdateArrow()
+  end)
   ns:Command("sonar", "- proximity ping on/off", function()
     ns.settings.sonar.enabled = not ns.settings.sonar.enabled
     ns.Print("proximity sonar " .. (ns.settings.sonar.enabled and "|cff40ff40on|r" or "|cffff4040off|r") .. ".")

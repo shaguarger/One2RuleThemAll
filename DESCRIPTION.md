@@ -227,6 +227,8 @@ The **Quests** tab lists every quest in your log, **nearest first**. Each one sh
 
 **When you arrive**, the arrow pulses green and the quest's **objective progress bars** appear, so you see what's left right where you stand. **When no direction is known**, because the quest has no location yet or you're in a dungeon where your position is hidden, the arrow sweeps like a radar and a quest card shows live progress bars for every quest in your zone. With nothing to track, it shows the time and kills to your next level.
 
+**Every quest, everywhere, without clicking.** Under the arrow, every quest in your log is listed with its own mini arrow, its distance and a second line of objectives with progress (`3/8 Kobold Vermin slain`, green when done). The Quests tab always shows zone, location source and objectives, and scrolls with the mouse wheel. The world map draws the objective areas of **all** quests at once, not only the one you select. The minimap shows every quest with its distance, and quests beyond its range sit on the rim pointing the way. Callouts speak up by themselves: *Nearest quest: Westfall Stew (140 yd ahead-left)* when the nearest quest changes, and *You're near: Goretusk Liver Pie* within 60 yards.
+
 **Proximity sonar.** While you move toward your target you hear a motion-tracker style ping. It gets faster the closer you get, and a ding marks your arrival. It's silent in combat and when you stand still, and `/o2r sonar` turns it off.
 
 **Where locations come from**, best first: the game's own quest marker on your map, the game's route waypoint toward another zone, or positions the addon **learns**: where you last made progress on the quest, and where you accepted it (usually the quest giver and turn-in). Every row says which source it uses. In instances, where your position is hidden, the list and arrow pause.
@@ -239,7 +241,7 @@ The **Quests** tab lists every quest in your log, **nearest first**. Each one sh
 
 **Waypoints** work like TomTom: `/way 45.2 60.1 Inn`, or **Ctrl+click** anywhere on the world map. A waypoint gets a star marker, joins the quest list and the route, and clears itself when you arrive. `/way list` and `/way clear` manage them. If TomTom is installed, `/way` stays TomTom's, and `/o2r way` still works.
 
-**Coordinates** show on the world map for you and the cursor, and on the HUD with your zone name.
+**Coordinates** show on the HUD with your zone name. The world map already shows your and the cursor's coordinates in WoW Forever, so the addon doesn't repeat them there.
 
 ---
 

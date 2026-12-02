@@ -400,6 +400,15 @@ function UI:CreateQuestsPanel()
     p.rows[i] = row
   end
 
+  -- mouse wheel scrolls through every quest
+  p.offset = 0
+  p:EnableMouseWheel(true)
+  p:SetScript("OnMouseWheel", function(_, delta)
+    local maxOff = math.max(0, #ns.Quests.list - UI.questRowsVisible)
+    p.offset = math.min(maxOff, math.max(0, p.offset - delta * 3))
+    UI:RenderQuests()
+  end)
+
   p.footer = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
   p.footer:SetPoint("BOTTOMLEFT", 2, 0)
   p.footer:SetWidth(CONTENT_W)
@@ -410,10 +419,10 @@ end
 
 function UI:LayoutQuestRows()
   local p = self.questsPanel
-  local ext = ns.settings.questView == "extended"
+  local ext = true -- the Quests tab always shows full details
   local h = ext and 38 or 22
   self.questRowsVisible = ext and 8 or QROWS
-  p.mode:SetText(ext and "Compact view" or "Extended view")
+  p.mode:Hide()
   for i, row in ipairs(p.rows) do
     row:SetHeight(h)
     row:ClearAllPoints()
@@ -442,9 +451,10 @@ end
 
 function UI:RenderQuests()
   local p, Q = self.questsPanel, ns.Quests
-  local ext = ns.settings.questView == "extended"
+  local ext = true -- the Quests tab always shows full details
   local list = Q.list
   local target = ns.settings.arrow.questID
+  p.offset = math.min(p.offset or 0, math.max(0, #list - self.questRowsVisible))
 
   if #list == 0 then
     p.header:SetText("Your quest log is empty.")
@@ -457,7 +467,7 @@ function UI:RenderQuests()
   end
 
   for i, row in ipairs(p.rows) do
-    local e = i <= self.questRowsVisible and list[i]
+    local e = i <= self.questRowsVisible and list[i + p.offset]
     if e then
       row.questID = e.questID
       local lvl = e.level and e.level > 0 and (LevelColor(e.level) .. "[" .. e.level .. "]|r ") or ""
@@ -489,11 +499,13 @@ function UI:RenderQuests()
     end
   end
 
-  local hidden = #list - self.questRowsVisible
   local unknown = 0
   for _, e in ipairs(list) do if not e.dist and not e.fixedDist then unknown = unknown + 1 end end
   local foot = {}
-  if hidden > 0 then foot[#foot + 1] = "+" .. hidden .. " more" .. (ext and " (compact view shows more)" or "") end
+  if #list > self.questRowsVisible then
+    foot[#foot + 1] = string.format("Showing %d-%d of %d (mouse wheel to scroll).", p.offset + 1,
+      math.min(#list, p.offset + self.questRowsVisible), #list)
+  end
   if unknown > 0 then
     foot[#foot + 1] = unknown .. " without a known location: accept or progress them once and the addon remembers where."
   end
@@ -514,7 +526,7 @@ local function Flag(tbl, key) -- getter/setter pair for ns.settings.<tbl>.<key>
 end
 
 local OPTIONS = {
-  { title = "Automation", items = {
+  { title = "Automation & general", items = {
     Opt("Auto-sell junk", "Sell grey items when you open a merchant.", Flag("junk", "enabled")),
     Opt("Auto-repair", "Repair all gear at merchants that can repair.", Flag("auto", "repair")),
     Opt("Auto accept & turn in quests", "Only quests without a reward choice are turned in automatically.", Flag("auto", "quests")),
@@ -525,25 +537,29 @@ local OPTIONS = {
     Opt("Eat & drink button after combat", "After each fight, one click or one key (/o2r eatkey F) eats and drinks your best food and water.",
       function() return ns.settings.consume.enabled end,
       function(v) ns.settings.consume.enabled = v; if not v and ns.Consume then ns.Consume:Hide() end end),
-  } },
-  { title = "Navigation & display", items = {
     Opt("Show HUD", "The small stats box.",
       function() return ns.settings.hud.shown end,
       function(v) ns.settings.hud.shown = v; UI.hud:SetShown(v); UI:UpdateHUD() end),
-    Opt("Quest arrow", "Floating arrow to your target or next route step.", Flag("arrow", "shown")),
-    Opt("Radar ring (more arrows)", "Up to 6 small arrows around the big one for other nearby quests, with distances.", Flag("arrow", "radar")),
-    Opt("Proximity sonar", "Motion-tracker style ping while you move: faster the closer you get, a ding on arrival. Silent in combat.", Flag("sonar", "enabled")),
-    Opt("Route mode", "Number quests into the shortest route; the arrow follows it.",
-      function() return ns.settings.route.enabled end,
-      function(v) ns.settings.route.enabled = v; ns.Quests.routeStale = true end),
-    Opt("Quest markers on world map", "Markers with distances and the route line.", Flag("mapPins", "shown")),
-    Opt("Coordinates on world map", "Your and the cursor's coordinates.", Flag("coords", "map")),
     Opt("Coordinates on HUD", "Zone and coordinates line on the HUD.", Flag("coords", "hud")),
     Opt("Extended view", "Full-size window with all details. Off = compact window, quest list, arrow and map labels.",
       function() return ns.settings.questView == "extended" end,
       function(v) ns.settings.questView = v and "extended" or "compact"; UI:ApplyView() end),
     Opt("Danger guard", "Warn when targeting dangerous enemies.", Flag("guard", "enabled")),
     Opt("Danger guard sound", "Play a sound for serious warnings.", Flag("guard", "sound")),
+  } },
+  { title = "Navigation & maps", items = {
+    Opt("Quest arrow", "Floating arrow to your target or next route step.", Flag("arrow", "shown")),
+    Opt("Quest callouts", "On-screen: \"Nearest quest: X, 140 yd ahead-left\" when it changes, and \"You're near: Y\" within 60 yd.", Flag("callouts", "enabled")),
+    Opt("All quests under the arrow", "Every quest with a mini arrow and its distance, nearest first. Click one to target it.", Flag("arrow", "list")),
+    Opt("Radar ring (more arrows)", "Up to 6 small arrows around the big one for other nearby quests, with distances.", Flag("arrow", "radar")),
+    Opt("Proximity sonar", "Motion-tracker style ping while you move: faster the closer you get, a ding on arrival. Silent in combat.", Flag("sonar", "enabled")),
+    Opt("Route mode", "Number quests into the shortest route; the arrow follows it.",
+      function() return ns.settings.route.enabled end,
+      function(v) ns.settings.route.enabled = v; ns.Quests.routeStale = true end),
+    Opt("Objectives under each quest", "Second line per quest in the arrow list: every objective with progress (3/8 ...).", Flag("arrow", "objectives")),
+    Opt("Quest areas on world map", "Draw the objective areas of ALL quests at once, not only the one you click.", Flag("mapPins", "areas")),
+    Opt("Quest markers on minimap", "All quests on the minimap with distance; out-of-range ones point from the rim.", Flag("mapPins", "minimap")),
+    Opt("Quest markers on world map", "Markers with distances and the route line.", Flag("mapPins", "shown")),
   } },
 }
 
@@ -561,7 +577,7 @@ function UI:CreateOptionsPanel()
     for i, opt in ipairs(group.items) do
       local cb = CreateFrame("CheckButton", nil, p, "UICheckButtonTemplate")
       cb:SetSize(24, 24)
-      cb:SetPoint("TOPLEFT", x, -18 - (i - 1) * 30)
+      cb:SetPoint("TOPLEFT", x, -18 - (i - 1) * 25)
       local label = cb:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
       label:SetPoint("LEFT", cb, "RIGHT", 4, 0)
       label:SetText(opt.label)

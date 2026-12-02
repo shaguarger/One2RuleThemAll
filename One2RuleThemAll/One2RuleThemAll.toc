@@ -21,4 +21,5 @@ Trainer.lua
 Consume.lua
 Quests.lua
 MapPins.lua
+MiniPins.lua
 UI.lua

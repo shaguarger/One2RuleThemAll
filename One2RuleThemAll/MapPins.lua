@@ -111,8 +111,20 @@ function M:Update()
   local target = Q.Target()
   local extended = ns.settings.questView == "extended"
 
+  -- most important first: target, then route steps, then by distance;
+  -- later markers that would overlap an earlier label only show their number
+  local order = {}
+  for _, e in ipairs(Q.list) do if e.map then order[#order + 1] = e end end
+  local function prio(e)
+    if target and e.questID == target.questID then return -1 end
+    if e.step then return e.step end
+    return 1000 + (e.dist or 1e7) / 1e4
+  end
+  table.sort(order, function(a, b) return prio(a) < prio(b) end)
+  local placed = {}
+
   local used = 0
-  for _, e in ipairs(Q.list) do
+  for _, e in ipairs(order) do
     if e.map then
       local x, y = Q.Project(e.map, e.x, e.y, mapID)
       if x and x >= 0 and x <= 1 and y >= 0 and y <= 1 then
@@ -131,9 +143,18 @@ function M:Update()
         local dist = e.dist and Q.Yards(e.dist) or (e.fixedDist and ("~" .. Q.Yards(e.fixedDist))) or ""
         local step = e.step and (ns.C .. e.step .. ".|r ") or ""
         local text
-        if extended or isTarget or e.isWaypoint then
+        local sx, sy = x * cw * zoom, y * ch * zoom
+        local crowded = false
+        for _, q in ipairs(placed) do
+          if math.abs(q[1] - sx) < 90 and math.abs(q[2] - sy) < 34 then crowded = true break end
+        end
+        if crowded and not isTarget then
+          text = e.step and (ns.C .. e.step .. "|r") or ""
+        elseif extended or isTarget or e.isWaypoint then
+          placed[#placed + 1] = { sx, sy }
           text = step .. ShortTitle(e.title) .. (dist ~= "" and ("\n|cffffffff" .. dist .. "|r") or "")
         else
+          placed[#placed + 1] = { sx, sy }
           text = step .. "|cffffffff" .. dist .. "|r"
         end
         p.label:SetText(text)
@@ -165,38 +186,50 @@ function M:Update()
   end
   HideLines(seg + 1)
 
-  -- coordinates
-  M:UpdateCoords(W, mapID)
+  M:UpdateAreas(canvas, mapID)
 end
 
 ---------------------------------------------------------------------------
--- Coordinates on the world map (you + cursor)
+-- Objective areas of ALL quests at once (Blizzard only draws the one you
+-- select). Uses the game's own quest-blob frame; if this client doesn't
+-- support it, the feature quietly turns itself off.
 ---------------------------------------------------------------------------
-function M:UpdateCoords(W, mapID)
-  if not self.coords then
-    local holder = W.ScrollContainer or W
-    self.coords = holder:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    self.coords:SetPoint("BOTTOM", holder, "BOTTOM", 0, 6)
-    local font, size = self.coords:GetFont()
-    if font then self.coords:SetFont(font, size or 12, "OUTLINE") end
+local blob            -- nil = not tried yet, false = unsupported
+local blobKey
+
+function M:UpdateAreas(canvas, mapID)
+  if not ns.settings.mapPins.areas then
+    if blob then blob:Hide() end
+    return
   end
-  if not ns.settings.coords.map then self.coords:Hide() return end
-  local parts = {}
-  local pm, px, py = ns.Quests.PlayerPos()
-  if pm then
-    local x, y = ns.Quests.Project(pm, px, py, mapID)
-    if x then parts[#parts + 1] = "You  |cffffffff" .. ns.Quests.CoordText(x, y) .. "|r" end
+  if blob == false then return end
+  if not blob then
+    local ok, f = pcall(CreateFrame, "QuestPOIFrame", nil, canvas)
+    if not (ok and f and f.DrawBlob) then blob = false return end
+    blob = f
+    pcall(f.SetFillTexture, f, "Interface\\WorldMap\\UI-QuestBlob-Inside")
+    pcall(f.SetBorderTexture, f, "Interface\\WorldMap\\UI-QuestBlob-Outside")
+    pcall(f.SetFillAlpha, f, 90)
+    pcall(f.SetBorderAlpha, f, 170)
+    pcall(f.SetBorderScalar, f, 1.0)
   end
-  local sc = W.ScrollContainer
-  if sc and sc.GetNormalizedCursorPosition and sc:IsMouseOver() then
-    local cx, cy = Get(sc.GetNormalizedCursorPosition, sc)
-    if cx and cx >= 0 and cx <= 1 and cy >= 0 and cy <= 1 then
-      parts[#parts + 1] = "Cursor  |cffffffff" .. ns.Quests.CoordText(cx, cy) .. "|r"
+  if blob:GetParent() ~= canvas then blob:SetParent(canvas) end
+  blob:ClearAllPoints()
+  blob:SetAllPoints(canvas)
+  blob:SetFrameLevel(canvas:GetFrameLevel() + 1)
+  blob:Show()
+
+  -- redraw only when the map or the quest log changed
+  local key = mapID .. ":" .. tostring(ns.Quests.lastScan)
+  if key == blobKey then return end
+  blobKey = key
+  if blob.SetMapID then pcall(blob.SetMapID, blob, mapID) end
+  if blob.DrawNone then pcall(blob.DrawNone, blob) end
+  for _, e in ipairs(ns.Quests.list) do
+    if not e.isWaypoint and e.questID > 0 and not e.complete then
+      pcall(blob.DrawBlob, blob, e.questID, true)
     end
   end
-  parts[#parts + 1] = "|cff9d9d9dCtrl+click: waypoint|r"
-  self.coords:SetText(table.concat(parts, "     "))
-  self.coords:Show()
 end
 
 ---------------------------------------------------------------------------

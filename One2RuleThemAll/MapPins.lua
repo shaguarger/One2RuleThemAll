@@ -12,10 +12,11 @@ local Get = ns.Get
 
 local PIN_SIZE = 22
 local pins = {}
-local line
+local lines = {}
 
 local ICON_OPEN = "Interface\\GossipFrame\\AvailableQuestIcon"   -- yellow "!"
 local ICON_DONE = "Interface\\GossipFrame\\ActiveQuestIcon"      -- yellow "?"
+local ICON_WAY = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1" -- star
 
 local function Canvas()
   local W = _G.WorldMapFrame
@@ -67,9 +68,29 @@ local function NewPin(canvas)
   return p
 end
 
+local function HideLines(from)
+  for i = from or 1, #lines do lines[i]:Hide() end
+end
+
 local function HideAll(from)
   for i = from or 1, #pins do pins[i]:Hide() end
-  if line then line:Hide() end
+  HideLines()
+end
+
+-- draw segment i from (ax,ay) to (bx,by) in normalized canvas coordinates
+local function Segment(i, canvas, ax, ay, bx, by, thickness, r, g, b, a)
+  if not canvas.CreateLine then return end
+  local l = lines[i]
+  if not l or l:GetParent() ~= canvas then
+    l = canvas:CreateLine(nil, "OVERLAY")
+    lines[i] = l
+  end
+  local cw, ch = canvas:GetSize()
+  l:SetColorTexture(r, g, b, a)
+  l:SetThickness(thickness)
+  l:SetStartPoint("TOPLEFT", canvas, ax * cw, -ay * ch)
+  l:SetEndPoint("TOPLEFT", canvas, bx * cw, -by * ch)
+  l:Show()
 end
 
 local function ShortTitle(t)
@@ -105,14 +126,15 @@ function M:Update()
         p:ClearAllPoints()
         local s = p:GetScale()
         p:SetPoint("CENTER", canvas, "TOPLEFT", x * cw / s, -y * ch / s)
-        p.icon:SetTexture(e.complete and ICON_DONE or ICON_OPEN)
+        p.icon:SetTexture(e.isWaypoint and ICON_WAY or (e.complete and ICON_DONE or ICON_OPEN))
         if isTarget then p.glow:Show() else p.glow:Hide() end
         local dist = e.dist and Q.Yards(e.dist) or (e.fixedDist and ("~" .. Q.Yards(e.fixedDist))) or ""
+        local step = e.step and (ns.C .. e.step .. ".|r ") or ""
         local text
-        if extended or isTarget then
-          text = ShortTitle(e.title) .. (dist ~= "" and ("\n|cffffffff" .. dist .. "|r") or "")
+        if extended or isTarget or e.isWaypoint then
+          text = step .. ShortTitle(e.title) .. (dist ~= "" and ("\n|cffffffff" .. dist .. "|r") or "")
         else
-          text = "|cffffffff" .. dist .. "|r"
+          text = step .. "|cffffffff" .. dist .. "|r"
         end
         p.label:SetText(text)
         p:Show()
@@ -121,22 +143,76 @@ function M:Update()
   end
   HideAll(used + 1)
 
-  -- line from you to the arrow's quest
-  if target and target.map then
-    local pm, px, py = Q.PlayerPos()
-    local ax, ay = pm and Q.Project(pm, px, py, mapID)
-    local bx, by = Q.Project(target.map, target.x, target.y, mapID)
-    if ax and bx and canvas.CreateLine then
-      if not line or line:GetParent() ~= canvas then
-        line = canvas:CreateLine(nil, "OVERLAY")
-        line:SetColorTexture(1, 0.82, 0.1, 0.7)
-      end
-      line:SetThickness(3 * scale)
-      line:SetStartPoint("TOPLEFT", canvas, ax * cw, -ay * ch)
-      line:SetEndPoint("TOPLEFT", canvas, bx * cw, -by * ch)
-      line:Show()
+  -- route line through every step, or a single line to the arrow's target
+  local seg = 0
+  local pm, px, py = Q.PlayerPos()
+  local ax, ay
+  if pm then ax, ay = Q.Project(pm, px, py, mapID) end
+  local chain = {}
+  if ns.settings.route.enabled and Q.route and #Q.route > 0 and not ns.settings.arrow.questID then
+    chain = Q.route
+  elseif target and target.map then
+    chain = { target }
+  end
+  for i, e in ipairs(chain) do
+    local bx, by = Q.Project(e.map, e.x, e.y, mapID)
+    if ax and bx then
+      seg = seg + 1
+      local first = i == 1
+      Segment(seg, canvas, ax, ay, bx, by, (first and 3 or 2) * scale, 1, 0.82, 0.1, first and 0.8 or 0.45)
+    end
+    ax, ay = bx, by
+  end
+  HideLines(seg + 1)
+
+  -- coordinates
+  M:UpdateCoords(W, mapID)
+end
+
+---------------------------------------------------------------------------
+-- Coordinates on the world map (you + cursor)
+---------------------------------------------------------------------------
+function M:UpdateCoords(W, mapID)
+  if not self.coords then
+    local holder = W.ScrollContainer or W
+    self.coords = holder:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    self.coords:SetPoint("BOTTOM", holder, "BOTTOM", 0, 6)
+    local font, size = self.coords:GetFont()
+    if font then self.coords:SetFont(font, size or 12, "OUTLINE") end
+  end
+  if not ns.settings.coords.map then self.coords:Hide() return end
+  local parts = {}
+  local pm, px, py = ns.Quests.PlayerPos()
+  if pm then
+    local x, y = ns.Quests.Project(pm, px, py, mapID)
+    if x then parts[#parts + 1] = "You  |cffffffff" .. ns.Quests.CoordText(x, y) .. "|r" end
+  end
+  local sc = W.ScrollContainer
+  if sc and sc.GetNormalizedCursorPosition and sc:IsMouseOver() then
+    local cx, cy = Get(sc.GetNormalizedCursorPosition, sc)
+    if cx and cx >= 0 and cx <= 1 and cy >= 0 and cy <= 1 then
+      parts[#parts + 1] = "Cursor  |cffffffff" .. ns.Quests.CoordText(cx, cy) .. "|r"
     end
   end
+  parts[#parts + 1] = "|cff9d9d9dCtrl+click: waypoint|r"
+  self.coords:SetText(table.concat(parts, "     "))
+  self.coords:Show()
+end
+
+---------------------------------------------------------------------------
+-- Ctrl+click the map to drop a waypoint
+---------------------------------------------------------------------------
+function M:HookClicks()
+  local W = _G.WorldMapFrame
+  if self.hooked or not (W and W.AddCanvasClickHandler) then return end
+  self.hooked = true
+  W:AddCanvasClickHandler(function(_, button, cx, cy)
+    if button ~= "LeftButton" or not IsControlKeyDown() then return false end
+    local mapID = W.GetMapID and W:GetMapID()
+    if not (mapID and cx and cy) then return false end
+    ns.Quests.AddWaypoint(mapID, cx, cy)
+    return true
+  end, 100)
 end
 
 -- Refresh while the map is open (the quest module keeps positions current).
@@ -148,6 +224,7 @@ driver:SetScript("OnUpdate", function(_, elapsed)
   acc = 0
   local W = _G.WorldMapFrame
   if W and W:IsShown() then
+    if not M.hooked then ns.safecall(M.HookClicks, M) end
     ns.safecall(M.Update, M)
   elseif #pins > 0 and pins[1]:IsShown() then
     HideAll()
@@ -155,6 +232,7 @@ driver:SetScript("OnUpdate", function(_, elapsed)
 end)
 
 function M:OnLogin()
+  ns.safecall(M.HookClicks, M)
   ns:Command("mappins", "- show/hide quest markers on the world map", function()
     local cfg = ns.settings.mapPins
     cfg.shown = not cfg.shown

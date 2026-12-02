@@ -223,7 +223,35 @@ The **Quests** tab lists every quest in your log, **nearest first**. Each one sh
 
 **On the world map.** Every located quest gets a marker on the world map: `!` while in progress, `?` when it's ready to turn in. Each is labelled with your live distance, and in extended view with the quest name too. The quest the arrow points at glows, and a gold line runs from you to it. Click a marker to make it the target. Markers work on zone, continent and city maps and stay the same size when you zoom. `/o2r mappins` toggles them.
 
+**More than one arrow.** A **radar ring** around the big arrow holds up to six small arrows, one for each of the next route steps or nearby quests. Each shows its number and distance and turns as you turn. Click one to make it the main target.
+
+**When you arrive**, the arrow pulses green and the quest's **objective progress bars** appear, so you see what's left right where you stand. **When no direction is known**, because the quest has no location yet or you're in a dungeon where your position is hidden, the arrow sweeps like a radar and a quest card shows live progress bars for every quest in your zone. With nothing to track, it shows the time and kills to your next level.
+
+**Proximity sonar.** While you move toward your target you hear a motion-tracker style ping. It gets faster the closer you get, and a ding marks your arrival. It's silent in combat and when you stand still, and `/o2r sonar` turns it off.
+
 **Where locations come from**, best first: the game's own quest marker on your map, the game's route waypoint toward another zone, or positions the addon **learns**: where you last made progress on the quest, and where you accepted it (usually the quest giver and turn-in). Every row says which source it uses. In instances, where your position is hidden, the list and arrow pause.
+
+---
+
+## Route mode, waypoints and coordinates
+
+**Route mode** numbers every quest objective, turn-in and waypoint with a known location into the shortest walking order. You see `1.`, `2.`, `3.` in the quest list and on the map, and a gold route line connects the stops. The floating arrow shows *step 1/7* and moves on to the next stop as you go. The route is built live from your own quest log, so it also covers WoW Forever's new quests, with no route file to buy. Legs are straight lines between stops; the game gives addons no road data.
+
+**Waypoints** work like TomTom: `/way 45.2 60.1 Inn`, or **Ctrl+click** anywhere on the world map. A waypoint gets a star marker, joins the quest list and the route, and clears itself when you arrive. `/way list` and `/way clear` manage them. If TomTom is installed, `/way` stays TomTom's, and `/o2r way` still works.
+
+**Coordinates** show on the world map for you and the cursor, and on the HUD with your zone name.
+
+---
+
+## Automation and trainer
+
+Opening a merchant **repairs all gear** (and tells you the cost), on top of selling junk. Quests are **accepted automatically**, and **turned in automatically** when there's no reward choice to make. When there is a choice, the addon leaves it to you. NPCs with a single gossip option and no quests are **clicked through**. Hold **Shift** while talking to an NPC to pause all of this. If **RestedXP or Guidelime** is installed, quest automation steps aside so the two addons don't fight over the same window.
+
+At any trainer, a **Train all** button shows how many skills are available and the total cost, then buys everything you can afford. At even levels you get a reminder that new ranks are usually waiting. If you skip your class trainer for two levels or more, the Coach brings it up.
+
+**Eat & drink after every fight.** When combat ends, a glowing button pops up with your best food and water: conjured items first, then the highest level you can use. **One click or one key eats and drinks at once.** Set the key with `/o2r eatkey F`; it only acts this way while the button is visible. The button disappears when you eat, when the next fight starts, or after 25 seconds. WoW requires a real key press or click to use items, so a single press is as close to automatic as any addon can get.
+
+Every feature has a checkbox in the **Options** tab.
 
 ---
 

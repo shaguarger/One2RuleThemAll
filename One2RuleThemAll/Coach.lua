@@ -72,6 +72,12 @@ function Coach.Tips(st)
     add("|cffe6b422*|r", "Max level! Your goals now: gear (item level " .. (c.ilvl or "?") .. "), gold, and the goals list.")
   end
 
+  local overdue = ns.Trainer and ns.Trainer.Overdue()
+  if overdue and not st.maxLevel then
+    add("|cffffd200!|r", string.format("You haven't visited a trainer in %d levels. New ranks hit harder and level you faster.%s",
+      overdue, (ns.char.lastTrainCost or 0) > 0 and (" Last bill: " .. ns.Money(ns.char.lastTrainCost) .. ".") or ""))
+  end
+
   local dura = Coach.Durability()
   if dura and dura < 35 then
     add("|cffff4040!|r", string.format("Gear durability at %d%%. Repair before your next big pull or dungeon.", dura))

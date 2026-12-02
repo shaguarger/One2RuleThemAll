@@ -199,15 +199,21 @@ local DEFAULTS = {
     guard = { enabled = true, levelDiff = 3, sound = true, elites = true, players = true },
     coach = { chatTips = true },
     junk = { enabled = true },
-    arrow = { shown = true, locked = false },
+    arrow = { shown = true, locked = false, radar = true },
     mapPins = { shown = true },
+    auto = { repair = true, quests = true, gossip = true, yieldToGuides = true },
+    route = { enabled = true },
+    coords = { map = true, hud = true },
+    trainer = { button = true, remind = true },
+    consume = { enabled = true },
+    sonar = { enabled = true },
     questView = "compact",
   },
   chars = {},
 }
 
 local CHAR_DEFAULTS = {
-  levels = {}, deaths = {}, goals = {}, questPos = {},
+  levels = {}, deaths = {}, goals = {}, questPos = {}, waypoints = {},
   kills = 0, quests = 0, bestDPS = 0, xpEarned = 0,
 }
 

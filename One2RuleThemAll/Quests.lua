@@ -246,19 +246,146 @@ function Q.Scan()
         if e.map then e.mapName = MapName(e.map) end
         local objs = L.GetQuestObjectives and Get(L.GetQuestObjectives, id)
         if type(objs) == "table" then
-          local parts = {}
+          local parts, data = {}, {}
           for _, o in ipairs(objs) do
             if type(o) == "table" and type(o.text) == "string" and o.text ~= "" then
               parts[#parts + 1] = (o.finished and "|cff40ff40" or "|cffffffff") .. o.text .. "|r"
+              data[#data + 1] = {
+                text = o.text, finished = o.finished and true or false,
+                have = tonumber(o.numFulfilled) or (o.finished and 1 or 0),
+                need = math.max(tonumber(o.numRequired) or 1, 1),
+              }
             end
           end
-          e.objectives = parts
+          e.objectives, e.objData = parts, data
         end
         list[#list + 1] = e
       end
     end
   end
+
+  -- your own waypoints ride along as entries with negative ids
+  for _, w in ipairs(ns.char.waypoints) do
+    list[#list + 1] = {
+      questID = -w.id, title = w.title, isWaypoint = true, source = "waypoint",
+      map = w[1], x = w[2], y = w[3], mapName = MapName(w[1]),
+    }
+  end
   Q.list = list
+  Q.routeStale = true
+end
+
+---------------------------------------------------------------------------
+-- Waypoints (TomTom-style)
+---------------------------------------------------------------------------
+function Q.AddWaypoint(map, x, y, title)
+  local c = ns.char
+  c.wpSeq = (c.wpSeq or 0) + 1
+  local w = { map, x, y, id = c.wpSeq }
+  w.title = (title and title ~= "") and title
+    or string.format("%s %.1f, %.1f", MapName(map) or "Waypoint", x * 100, y * 100)
+  table.insert(c.waypoints, w)
+  ns.settings.arrow.questID = -w.id
+  Q.dirty = true
+  ns.Print("waypoint set: " .. w.title .. ". The arrow points there.")
+  return w
+end
+
+function Q.RemoveWaypoint(id, arrived)
+  for i, w in ipairs(ns.char.waypoints) do
+    if w.id == id then
+      table.remove(ns.char.waypoints, i)
+      if ns.settings.arrow.questID == -id then ns.settings.arrow.questID = nil end
+      Q.dirty = true
+      if arrived then ns.Print("|cff40ff40arrived|r at " .. w.title .. ".") end
+      return
+    end
+  end
+end
+
+function Q.ClearWaypoints()
+  wipe(ns.char.waypoints)
+  if (ns.settings.arrow.questID or 0) < 0 then ns.settings.arrow.questID = nil end
+  Q.dirty = true
+end
+
+-- "/way 45.2 60.1 Name", "/way 45.2, 60.1", "/way #1429 45 60 Name"
+function Q.ParseWay(msg)
+  msg = ns.Trim((msg or ""):gsub(",", " "))
+  local map
+  local id, rest = msg:match("^#(%d+)%s+(.*)$")
+  if id then map, msg = tonumber(id), rest end
+  local x, y, title = msg:match("^(%d+%.?%d*)%s+(%d+%.?%d*)%s*(.*)$")
+  x, y = tonumber(x), tonumber(y)
+  if not (x and y) or x > 100 or y > 100 then return end
+  map = map or (_G.C_Map and Get(C_Map.GetBestMapForUnit, "player"))
+  if not map then return end
+  return map, x / 100, y / 100, ns.Trim(title)
+end
+
+function Q.WayCommand(msg)
+  local arg = ns.Trim(msg):lower()
+  if arg == "clear" or arg == "reset" then
+    Q.ClearWaypoints(); ns.Print("all waypoints removed.")
+    return
+  end
+  if arg == "" or arg == "list" then
+    if #ns.char.waypoints == 0 then
+      ns.Print("no waypoints. /way 45.2 60.1 Name, or Ctrl+click the world map.")
+    else
+      ns.Print("waypoints:")
+      for _, w in ipairs(ns.char.waypoints) do DEFAULT_CHAT_FRAME:AddMessage("  " .. w.title) end
+    end
+    return
+  end
+  local map, x, y, title = Q.ParseWay(msg)
+  if not map then
+    ns.Print("usage: /way 45.2 60.1 [name]  |  /way clear  |  /way list")
+    return
+  end
+  Q.AddWaypoint(map, x, y, title)
+end
+
+---------------------------------------------------------------------------
+-- Route: shortest walk through everything with a known location
+---------------------------------------------------------------------------
+local ROUTE_MAX = 12
+
+function Q.ComputeRoute()
+  Q.route = {}
+  for _, e in ipairs(Q.list) do e.step = nil end
+  if not ns.settings.route.enabled then return end
+  local pm, px, py = Q.PlayerPos()
+  if not pm then return end
+  local pending = {}
+  for _, e in ipairs(Q.list) do if e.dist then pending[#pending + 1] = e end end
+  local cm, cx, cy = pm, px, py
+  while #pending > 0 and #Q.route < ROUTE_MAX do
+    local bestI, bestD
+    for i, e in ipairs(pending) do
+      local dx, dy = Q.Delta(cm, cx, cy, e.map, e.x, e.y)
+      local d = dx and (dx * dx + dy * dy)
+      if d and (not bestD or d < bestD) then bestI, bestD = i, d end
+    end
+    if not bestI then break end
+    local e = table.remove(pending, bestI)
+    Q.route[#Q.route + 1] = e
+    e.step = #Q.route
+    cm, cx, cy = e.map, e.x, e.y
+  end
+end
+
+---------------------------------------------------------------------------
+-- Coordinates
+---------------------------------------------------------------------------
+function Q.CoordText(x, y)
+  if not (x and y) then return nil end
+  return string.format("%.1f, %.1f", x * 100, y * 100)
+end
+
+function Q.PlayerCoords()
+  local m, x, y = Q.PlayerPos()
+  if m then return Q.CoordText(x, y), MapName(m) end
 end
 
 ---------------------------------------------------------------------------
@@ -286,6 +413,10 @@ function Q.Update()
     if ka ~= kb then return ka < kb end
     return a.title < b.title
   end)
+  -- reaching a waypoint clears it
+  for _, e in ipairs(Q.list) do
+    if e.isWaypoint and e.dist and e.dist < 8 then Q.RemoveWaypoint(-e.questID, true) end
+  end
 end
 
 function Q.Find(questID)
@@ -375,29 +506,242 @@ function Q:CreateArrow()
   self.arrow = f
 end
 
+---------------------------------------------------------------------------
+-- Arrow rows: quest titles and live objective progress bars
+---------------------------------------------------------------------------
+local MAX_ROWS = 9
+local ROW_H = 14
+
+local function Row(f, i)
+  f.rows = f.rows or {}
+  local r = f.rows[i]
+  if r then return r end
+  r = CreateFrame("StatusBar", nil, f)
+  r:SetSize(200, ROW_H - 2)
+  r:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+  r:SetMinMaxValues(0, 1)
+  r.bg = r:CreateTexture(nil, "BACKGROUND")
+  r.bg:SetAllPoints()
+  if r.bg.SetColorTexture then r.bg:SetColorTexture(0, 0, 0, 0.55) else r.bg:SetTexture(0, 0, 0, 0.55) end
+  r.text = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  r.text:SetPoint("LEFT", 4, 0)
+  r.text:SetPoint("RIGHT", -4, 0)
+  r.text:SetJustifyH("LEFT")
+  r.text:SetWordWrap(false)
+  f.rows[i] = r
+  return r
+end
+
+-- Fill rows for the given quests; returns how many rows were used.
+local function FillRows(f, quests, withTitles)
+  local n = 0
+  for _, e in ipairs(quests) do
+    if n >= MAX_ROWS then break end
+    if withTitles then
+      n = n + 1
+      local r = Row(f, n)
+      r:SetValue(0)
+      r.bg:Hide()
+      r.text:SetText((e.complete and "|cff40ff40" or ns.C) .. e.title .. (e.complete and "  (turn in)" or "") .. "|r")
+    end
+    for _, o in ipairs(e.objData or {}) do
+      if n >= MAX_ROWS then break end
+      n = n + 1
+      local r = Row(f, n)
+      r.bg:Show()
+      r:SetValue(math.min(o.have / o.need, 1))
+      if o.finished then r:SetStatusBarColor(0.2, 0.8, 0.2)
+      elseif o.have > 0 then r:SetStatusBarColor(0.9, 0.65, 0.1)
+      else r:SetStatusBarColor(0.4, 0.4, 0.4) end
+      r.text:SetText(o.text)
+    end
+  end
+  for i = 1, MAX_ROWS do
+    local r = f.rows and f.rows[i]
+    if r then
+      if i <= n then
+        r:ClearAllPoints()
+        r:SetPoint("TOP", f.info, "BOTTOM", 0, -4 - (i - 1) * ROW_H)
+        r:Show()
+      else
+        r:Hide()
+      end
+    end
+  end
+  return n
+end
+
+-- Quests in the zone you're in (by quest log header), else any open ones.
+local function LocalQuests()
+  local zone = Get(_G.GetRealZoneText)
+  local here, open = {}, {}
+  for _, e in ipairs(Q.list) do
+    if not e.isWaypoint then
+      if zone and e.zone == zone then here[#here + 1] = e end
+      if not e.complete then open[#open + 1] = e end
+    end
+  end
+  return (#here > 0 and here or open), zone
+end
+
+---------------------------------------------------------------------------
+-- Radar ring: small arrows around the big one for other nearby quests
+---------------------------------------------------------------------------
+local RADAR_R = 50       -- ring radius
+local RADAR_MAX = 6
+local RADAR_SPACE = 56   -- extra room above/below the big arrow
+
+local function Blip(f, i)
+  f.blips = f.blips or {}
+  local b = f.blips[i]
+  if b then return b end
+  b = CreateFrame("Button", nil, f)
+  b:SetSize(20, 20)
+  b.tex = b:CreateTexture(nil, "ARTWORK")
+  b.tex:SetAllPoints()
+  Q.SetArrowTexture(b.tex)
+  b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  b.label:SetPoint("TOP", b, "BOTTOM", 0, 1)
+  local font, size = b.label:GetFont()
+  if font then b.label:SetFont(font, (size or 10) - 1, "OUTLINE") end
+  b:SetScript("OnClick", function(self) if self.questID then Q.SetTarget(self.questID) end end)
+  b:SetScript("OnEnter", function(self)
+    local e = self.questID and Q.Find(self.questID)
+    if not e then return end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:AddLine(e.title, 1, 0.82, 0)
+    GameTooltip:AddLine(Q.Describe(e), 1, 1, 1)
+    GameTooltip:AddLine("Click: make this the main arrow", 0.6, 0.6, 0.6)
+    GameTooltip:Show()
+  end)
+  b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  f.blips[i] = b
+  return b
+end
+
+local function DrawRadar(f, main)
+  local shown = 0
+  if main and ns.settings.arrow.radar then
+    local source = (ns.settings.route.enabled and Q.route and #Q.route > 1) and Q.route or Q.list
+    for idx, e in ipairs(source) do
+      if shown >= RADAR_MAX then break end
+      if e ~= main and e.dist then
+        shown = shown + 1
+        local b = Blip(f, shown)
+        local angle = e.rel or e.theta             -- counter-clockwise from "up"
+        b:ClearAllPoints()
+        b:SetPoint("CENTER", f.tex, "CENTER", -math.sin(angle) * RADAR_R, math.cos(angle) * RADAR_R)
+        b.tex:SetRotation(angle)
+        if e.isWaypoint then b.tex:SetVertexColor(0.5, 0.8, 1)
+        elseif e.complete then b.tex:SetVertexColor(0.3, 1, 0.3)
+        else b.tex:SetVertexColor(1, 0.82, 0.1, 0.85) end
+        local num = e.step or idx
+        b.label:SetText(num .. " |cffbbbbbb" .. (e.dist >= 1000 and string.format("%.1fk", e.dist / 1000)
+          or math.floor(e.dist + 0.5)) .. "|r")
+        b.questID = e.questID
+        b:Show()
+      end
+    end
+  end
+  for i = shown + 1, #(f.blips or {}) do f.blips[i]:Hide() end
+  return shown > 0
+end
+
 function Q:UpdateArrow()
   local f = self.arrow
   if not f then return end
-  local e, chosen = Q.Target()
-  if not (ns.settings.arrow.shown and Q.hasPosition and e) then f:Hide() return end
-
+  if not ns.settings.arrow.shown then f:Hide() return end
+  local now = GetTime()
   local extended = ns.settings.questView == "extended"
-  f.title:SetText((chosen and "" or "|cff9d9d9dnearest:|r ") .. e.title)
-  if e.dist then
-    f.tex:Show()
-    f.tex:SetRotation(e.rel or e.theta)
-    if e.complete then f.tex:SetVertexColor(0.3, 1, 0.3) else f.tex:SetVertexColor(1, 0.82, 0.1) end
+  local e, chosen = Q.Target()
+  local rows = 0
+  f.tex:Show()
+  f.tex:SetSize(48, 48)
+  local radar = ns.settings.arrow.radar and e and e.dist and Q.hasPosition
+  local space = radar and RADAR_SPACE or 0
+  f.tex:ClearAllPoints()
+  f.tex:SetPoint("TOP", 0, -space)
+  f.title:ClearAllPoints()
+  f.title:SetPoint("TOP", f.tex, "BOTTOM", 0, -2 - space)
+
+  if e and e.dist and Q.hasPosition then
+    -- 1. pointing / arrived
+    local prefix = ""
+    if e.step and Q.route and #Q.route > 1 then
+      prefix = string.format("|cff9d9d9dstep %d/%d:|r ", e.step, #Q.route)
+    elseif not chosen then
+      prefix = "|cff9d9d9dnearest:|r "
+    end
+    f.title:SetText(prefix .. e.title)
     local arrived = e.dist < 15
+    if arrived then
+      local pulse = 48 + 8 * math.sin(now * 6)
+      f.tex:SetSize(pulse, pulse)
+      f.tex:SetRotation(0)
+      f.tex:SetVertexColor(0.3, 1, 0.3)
+    else
+      f.tex:SetRotation(e.rel or e.theta)
+      if e.complete then f.tex:SetVertexColor(0.3, 1, 0.3) else f.tex:SetVertexColor(1, 0.82, 0.1) end
+    end
     local text = arrived and "|cff40ff40you're there|r" or Q.Describe(e)
     if e.complete and not arrived then text = text .. "  |cff40ff40turn in|r" end
-    if not e.rel then text = text .. "  |cff9d9d9d(north-up)|r" end
+    if not e.rel and not arrived then text = text .. "  |cff9d9d9d(north-up)|r" end
     if extended then text = text .. "\n|cff9d9d9d" .. Q.SourceLabel(e) .. "|r" end
     f.info:SetText(text)
+    if arrived or extended then rows = FillRows(f, { e }, false) else FillRows(f, {}, false) end
+    DrawRadar(f, radar and e or nil)
   else
-    f.tex:Hide()
-    f.info:SetText(Q.Describe(e))
+    DrawRadar(f, nil)
+    -- 2. no direction possible: scanning sweep + quest card with progress bars
+    f.tex:SetRotation((now * 1.6) % (math.pi * 2))
+    local a = 0.55 + 0.35 * math.sin(now * 3)
+    f.tex:SetVertexColor(1, 0.82, 0.1, a)
+    local quests, zone = LocalQuests()
+    if #quests > 0 then
+      f.title:SetText((zone or "Quests") .. "  |cff9d9d9d(" .. #quests .. ")|r")
+      f.info:SetText(Q.hasPosition and "|cff9d9d9dscanning... no direction known yet|r"
+        or "|cff9d9d9dposition hidden here - your objectives:|r")
+      rows = FillRows(f, quests, true)
+    else
+      -- 3. nothing to track: next level at a glance
+      local st = ns.Session and ns.Session:GetStats()
+      f.title:SetText("No quests to track")
+      if st and not st.maxLevel then
+        f.info:SetText(string.format("Lv %d %.0f%%  |  level in %s%s", st.level, st.pct,
+          st.ttl and ns.Time(st.ttl) or "...", st.killsToLevel and ("  |  ~" .. st.killsToLevel .. " kills") or ""))
+      else
+        f.info:SetText("|cff9d9d9dpick up quests and I'll guide you|r")
+      end
+      FillRows(f, {}, false)
+    end
   end
+  f:SetHeight(96 + 2 * space + rows * ROW_H)
   f:Show()
+end
+
+---------------------------------------------------------------------------
+-- Proximity sonar: a motion-tracker style ping that speeds up as you close in
+---------------------------------------------------------------------------
+local PING = (SOUNDKIT and SOUNDKIT.MAP_PING) or 3175
+local ARRIVE = (SOUNDKIT and SOUNDKIT.READY_CHECK) or 8960
+local nextPing, arrivedID = 0, nil
+
+local function Play(kit) if PlaySound then pcall(PlaySound, kit, "SFX") end end
+
+function Q.Sonar(now)
+  if not ns.settings.sonar.enabled or InCombatLockdown() then return end
+  local e = Q.Target()
+  if not (e and e.dist and Q.hasPosition) then return end
+  if e.dist < 15 then
+    if arrivedID ~= e.questID then arrivedID = e.questID; Play(ARRIVE) end
+    return
+  end
+  if arrivedID == e.questID and e.dist > 40 then arrivedID = nil end
+  local moving = _G.IsPlayerMoving and Get(IsPlayerMoving)
+  if not moving or now < nextPing then return end
+  Play(PING)
+  -- ~2.8s at 300 yd, ~1.1s at 100 yd, ~0.5s up close
+  nextPing = now + math.max(0.35, math.min(3, 0.3 + e.dist / 120))
 end
 
 ---------------------------------------------------------------------------
@@ -412,7 +756,12 @@ driver:SetScript("OnUpdate", function(_, elapsed)
   ns.safecall(function()
     if Q.dirty or not Q.lastScan or GetTime() - Q.lastScan > SCAN_EVERY then Q.Scan() end
     Q.Update()
+    if not Q.lastRoute or GetTime() - Q.lastRoute > 1 or Q.routeStale then
+      Q.lastRoute, Q.routeStale = GetTime(), false
+      Q.ComputeRoute()
+    end
     Q:UpdateArrow()
+    Q.Sonar(GetTime())
     if ns.UI and ns.UI.RenderQuestsIfShown then ns.UI:RenderQuestsIfShown() end
   end)
 end)
@@ -432,9 +781,26 @@ function Q:OnLogin()
     end
     ns.settings.questView = arg
     ns.Print("quest view: " .. arg .. ".")
-    if ns.UI then ns.UI:Refresh() end
+    if ns.UI then ns.UI:ApplyView() end
     Q:UpdateArrow()
   end)
+  ns:Command("way", "x y [name] | clear | list - set a waypoint", Q.WayCommand)
+  ns:Command("sonar", "- proximity ping on/off", function()
+    ns.settings.sonar.enabled = not ns.settings.sonar.enabled
+    ns.Print("proximity sonar " .. (ns.settings.sonar.enabled and "|cff40ff40on|r" or "|cffff4040off|r") .. ".")
+  end)
+  ns:Command("route", "- route mode on/off (numbered shortest path)", function()
+    local r = ns.settings.route
+    r.enabled = not r.enabled
+    ns.Print("route mode " .. (r.enabled and "|cff40ff40on|r" or "|cffff4040off|r") .. ".")
+    Q.routeStale = true
+  end)
+  -- TomTom-style /way, unless TomTom itself is installed
+  local isLoaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or _G.IsAddOnLoaded
+  if not Get(isLoaded, "TomTom") and not SlashCmdList.TOMTOM_WAY then
+    SLASH_ONE2RULEWAY1 = "/way"
+    SlashCmdList.ONE2RULEWAY = Q.WayCommand
+  end
   ns:Command("quests", "- open the quest distance list", function()
     ns.settings.tab = "quests"
     if ns.UI then

@@ -16,6 +16,9 @@ Guard.lua
 Goals.lua
 Coach.lua
 Junk.lua
+Automation.lua
+Trainer.lua
+Consume.lua
 Quests.lua
 MapPins.lua
 UI.lua

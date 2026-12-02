@@ -112,6 +112,10 @@ function UI:UpdateHUD()
     hud.bar:SetValue(st.pct)
   end
   lines[#lines + 1] = string.format("Gold/h %s   session %s", ns.Money(st.moneyPerHour), ns.Time(st.elapsed))
+  if ns.settings.coords.hud and ns.Quests then
+    local c, zone = ns.Quests.PlayerCoords()
+    if c then lines[#lines + 1] = GREY .. (zone or "") .. "  " .. c .. "|r" end
+  end
   if st.inCombat then
     lines[#lines + 1] = RED .. "In combat|r"
   elseif st.lastFight and st.lastFight.dps then
@@ -131,6 +135,7 @@ local TABS = {
   { key = "goals", label = "Goals" },
   { key = "deaths", label = "Deaths" },
   { key = "timeline", label = "Timeline" },
+  { key = "options", label = "Options" },
 }
 
 function UI:CreateWindow()
@@ -144,7 +149,12 @@ function UI:CreateWindow()
   win:RegisterForDrag("LeftButton")
   win:SetScript("OnDragStart", win.StartMoving)
   win:SetScript("OnDragStop", function(self) self:StopMovingOrSizing(); SavePoint(self, cfg) end)
-  Skin(win, 0.95)
+  Skin(win, 1)
+  -- solid backing so chat and world text never shine through
+  local bg = win:CreateTexture(nil, "BACKGROUND", nil, -8)
+  bg:SetPoint("TOPLEFT", 4, -4)
+  bg:SetPoint("BOTTOMRIGHT", -4, 4)
+  ColorTex(bg, 0.03, 0.03, 0.05, 0.97)
   RestorePoint(win, cfg, { "CENTER", UIParent, "CENTER", 0, 40 })
   win:Hide()
   tinsert(UISpecialFrames, "One2RuleThemAllFrame") -- Esc closes it
@@ -161,11 +171,20 @@ function UI:CreateWindow()
   local close = CreateFrame("Button", nil, win, "UIPanelCloseButton")
   close:SetPoint("TOPRIGHT", -4, -4)
 
+  local viewBtn = CreateFrame("Button", nil, win, "UIPanelButtonTemplate")
+  viewBtn:SetSize(96, 20)
+  viewBtn:SetPoint("TOPRIGHT", -38, -11)
+  viewBtn:SetScript("OnClick", function()
+    ns.settings.questView = ns.settings.questView == "extended" and "compact" or "extended"
+    UI:ApplyView()
+  end)
+  win.viewBtn = viewBtn
+
   win.tabs = {}
   for i, def in ipairs(TABS) do
     local b = CreateFrame("Button", nil, win, "UIPanelButtonTemplate")
-    b:SetSize(94, 22)
-    b:SetPoint("TOPLEFT", 16 + (i - 1) * 98, -46)
+    b:SetSize(82, 22)
+    b:SetPoint("TOPLEFT", 14 + (i - 1) * 85, -46)
     b:SetText(def.label)
     b:SetScript("OnClick", function() UI:SelectTab(def.key) end)
     b.key = def.key
@@ -195,6 +214,8 @@ function UI:CreateWindow()
   self.win = win
   self:CreateGoalsPanel()
   self:CreateQuestsPanel()
+  self:CreateOptionsPanel()
+  self:ApplyView()
   win:SetScript("OnShow", function() UI:Refresh() end)
 end
 
@@ -324,9 +345,7 @@ function UI:CreateQuestsPanel()
   p.mode:SetPoint("TOPRIGHT", 0, 0)
   p.mode:SetScript("OnClick", function()
     ns.settings.questView = ns.settings.questView == "extended" and "compact" or "extended"
-    UI:LayoutQuestRows()
-    UI:RenderQuests()
-    ns.Quests:UpdateArrow()
+    UI:ApplyView()
   end)
 
   p.rows = {}
@@ -356,7 +375,9 @@ function UI:CreateQuestsPanel()
 
     row:SetScript("OnClick", function(self, button)
       if not self.questID then return end
-      if button == "RightButton" or ns.settings.arrow.questID == self.questID then
+      if button == "RightButton" and self.questID < 0 then
+        ns.Quests.RemoveWaypoint(-self.questID)
+      elseif button == "RightButton" or ns.settings.arrow.questID == self.questID then
         ns.Quests.SetTarget(nil)
       else
         ns.Quests.SetTarget(self.questID)
@@ -430,7 +451,9 @@ function UI:RenderQuests()
   elseif not Q.hasPosition then
     p.header:SetText("Your position isn't available here (instance or restricted area).")
   else
-    p.header:SetText(#list .. " quests, nearest first. Click one to point the arrow at it.")
+    local routeOn = ns.settings.route.enabled and ns.Quests.route and #ns.Quests.route > 1
+    p.header:SetText(#list .. " entries, nearest first." ..
+      (routeOn and " Numbers = shortest route." or "") .. " Click: arrow target. Right-click a [way]: delete.")
   end
 
   for i, row in ipairs(p.rows) do
@@ -439,6 +462,8 @@ function UI:RenderQuests()
       row.questID = e.questID
       local lvl = e.level and e.level > 0 and (LevelColor(e.level) .. "[" .. e.level .. "]|r ") or ""
       local mark = (target == e.questID) and (ns.C .. ">> |r") or ""
+      if e.step then mark = mark .. ns.C .. e.step .. ".|r " end
+      if e.isWaypoint then lvl = "|cff9d9d9d[way]|r " end
       local done = e.complete and "  |cff40ff40(turn in)|r" or ""
       row.title:SetText(mark .. lvl .. e.title .. done)
       row.dist:SetText(Q.Describe(e))
@@ -480,10 +505,130 @@ function UI:RenderQuestsIfShown()
 end
 
 ---------------------------------------------------------------------------
+-- Options panel: one checkbox per feature
+---------------------------------------------------------------------------
+local function Opt(label, tip, get, set) return { label = label, tip = tip, get = get, set = set } end
+local function Flag(tbl, key) -- getter/setter pair for ns.settings.<tbl>.<key>
+  return function() return ns.settings[tbl][key] and true or false end,
+         function(v) ns.settings[tbl][key] = v end
+end
+
+local OPTIONS = {
+  { title = "Automation", items = {
+    Opt("Auto-sell junk", "Sell grey items when you open a merchant.", Flag("junk", "enabled")),
+    Opt("Auto-repair", "Repair all gear at merchants that can repair.", Flag("auto", "repair")),
+    Opt("Auto accept & turn in quests", "Only quests without a reward choice are turned in automatically.", Flag("auto", "quests")),
+    Opt("Step aside for RestedXP / Guidelime", "If a route guide is loaded, let it handle quests.", Flag("auto", "yieldToGuides")),
+    Opt("Skip single-option gossip", "Pick the only dialogue option of NPCs without quests.", Flag("auto", "gossip")),
+    Opt("Train-all button at trainers", "Adds a button with count and total cost.", Flag("trainer", "button")),
+    Opt("Trainer reminder at even levels", "Chat reminder when new ranks are usually available.", Flag("trainer", "remind")),
+    Opt("Eat & drink button after combat", "After each fight, one click or one key (/o2r eatkey F) eats and drinks your best food and water.",
+      function() return ns.settings.consume.enabled end,
+      function(v) ns.settings.consume.enabled = v; if not v and ns.Consume then ns.Consume:Hide() end end),
+  } },
+  { title = "Navigation & display", items = {
+    Opt("Show HUD", "The small stats box.",
+      function() return ns.settings.hud.shown end,
+      function(v) ns.settings.hud.shown = v; UI.hud:SetShown(v); UI:UpdateHUD() end),
+    Opt("Quest arrow", "Floating arrow to your target or next route step.", Flag("arrow", "shown")),
+    Opt("Radar ring (more arrows)", "Up to 6 small arrows around the big one for other nearby quests, with distances.", Flag("arrow", "radar")),
+    Opt("Proximity sonar", "Motion-tracker style ping while you move: faster the closer you get, a ding on arrival. Silent in combat.", Flag("sonar", "enabled")),
+    Opt("Route mode", "Number quests into the shortest route; the arrow follows it.",
+      function() return ns.settings.route.enabled end,
+      function(v) ns.settings.route.enabled = v; ns.Quests.routeStale = true end),
+    Opt("Quest markers on world map", "Markers with distances and the route line.", Flag("mapPins", "shown")),
+    Opt("Coordinates on world map", "Your and the cursor's coordinates.", Flag("coords", "map")),
+    Opt("Coordinates on HUD", "Zone and coordinates line on the HUD.", Flag("coords", "hud")),
+    Opt("Extended view", "Full-size window with all details. Off = compact window, quest list, arrow and map labels.",
+      function() return ns.settings.questView == "extended" end,
+      function(v) ns.settings.questView = v and "extended" or "compact"; UI:ApplyView() end),
+    Opt("Danger guard", "Warn when targeting dangerous enemies.", Flag("guard", "enabled")),
+    Opt("Danger guard sound", "Play a sound for serious warnings.", Flag("guard", "sound")),
+  } },
+}
+
+function UI:CreateOptionsPanel()
+  local p = CreateFrame("Frame", nil, self.win)
+  p:SetPoint("TOPLEFT", 20, -78)
+  p:SetPoint("BOTTOMRIGHT", -20, 16)
+  p:Hide()
+  p.boxes = {}
+  for col, group in ipairs(OPTIONS) do
+    local x = (col - 1) * (CONTENT_W / 2)
+    local head = p:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    head:SetPoint("TOPLEFT", x, -2)
+    head:SetText(group.title)
+    for i, opt in ipairs(group.items) do
+      local cb = CreateFrame("CheckButton", nil, p, "UICheckButtonTemplate")
+      cb:SetSize(24, 24)
+      cb:SetPoint("TOPLEFT", x, -18 - (i - 1) * 30)
+      local label = cb:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+      label:SetPoint("LEFT", cb, "RIGHT", 4, 0)
+      label:SetText(opt.label)
+      cb.opt = opt
+      cb:SetScript("OnClick", function(self)
+        opt.set(self:GetChecked() and true or false)
+        UI:UpdateHUD()
+      end)
+      cb:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine(opt.label, 0.9, 0.7, 0.15)
+        GameTooltip:AddLine(opt.tip, 1, 1, 1, true)
+        GameTooltip:Show()
+      end)
+      cb:SetScript("OnLeave", function() GameTooltip:Hide() end)
+      p.boxes[#p.boxes + 1] = cb
+    end
+  end
+  local foot = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  foot:SetPoint("BOTTOMLEFT", 0, 0)
+  foot:SetWidth(CONTENT_W)
+  foot:SetJustifyH("LEFT")
+  foot:SetText("Hold SHIFT while talking to an NPC to pause automation.   /way 45.2 60.1 Name or Ctrl+click the map for waypoints.")
+  self.optionsPanel = p
+end
+
+function UI:RenderOptions()
+  for _, cb in ipairs(self.optionsPanel.boxes) do cb:SetChecked(cb.opt.get()) end
+end
+
+---------------------------------------------------------------------------
 -- Text tabs
 ---------------------------------------------------------------------------
+-- Compact overview: the essentials, no blank lines.
+local function OverviewCompact(st, c)
+  local out = {}
+  local add = function(s) out[#out + 1] = s end
+  local head = string.format("%s%s|r  %sLv %d|r", ns.ClassColor(c.classFile), c.name, WHITE, st.level)
+  if not st.maxLevel then
+    head = head .. string.format("  %.1f%%", st.pct)
+    if st.rested > 0 then head = head .. string.format("  |cff8080ffrested %.0f%%|r", st.rested / st.max * 100) end
+  end
+  add(head .. "   " .. ns.Money(c.money or 0))
+  if not st.maxLevel then
+    add(string.format("XP/h %s%s|r   level in %s%s|r   kills %d%s   quests %d", WHITE, ns.Short(st.xpPerHour),
+      WHITE, st.ttl and ns.Time(st.ttl) or "...", st.kills,
+      st.killsToLevel and (GREY .. " (~" .. st.killsToLevel .. " to go)|r") or "", st.quests))
+  end
+  add(string.format("Session %s   gold/h %s   deaths %s%d|r", ns.Time(st.elapsed), ns.Money(st.moneyPerHour),
+    st.deaths > 0 and RED or WHITE, st.deaths))
+  local tips = ns.Coach.Tips(st)
+  add("")
+  for i = 1, math.min(3, #tips) do add(tips[i]) end
+  for _, g in ipairs(c.goals) do
+    if not g.done then
+      local prog = ns.Goals.ProgressText(g)
+      add("")
+      add(ns.C .. "Next goal:|r " .. g.text .. (prog ~= "" and (GREY .. "  " .. prog .. "|r") or ""))
+      break
+    end
+  end
+  return table.concat(out, "\n")
+end
+
 local function Overview()
   local st, c, out = ns.Session:GetStats(), ns.char, {}
+  if ns.settings.questView ~= "extended" then return OverviewCompact(st, c) end
   local add = function(s) out[#out + 1] = s end
 
   add(string.format("%s%s|r  %sLevel %d %s %s|r", ns.ClassColor(c.classFile), c.name, WHITE, st.level, c.race or "", c.class or ""))
@@ -648,9 +793,12 @@ function UI:Refresh()
   local key = ns.settings.tab or "overview"
   self.goalsPanel:SetShown(key == "goals")
   self.questsPanel:SetShown(key == "quests")
-  win.scroll:SetShown(key ~= "goals" and key ~= "quests")
+  self.optionsPanel:SetShown(key == "options")
+  win.scroll:SetShown(key ~= "goals" and key ~= "quests" and key ~= "options")
   if key == "goals" then
     self:RenderGoals()
+  elseif key == "options" then
+    self:RenderOptions()
   elseif key == "quests" then
     self:LayoutQuestRows()
     self:RenderQuests()
@@ -663,6 +811,19 @@ function UI:Toggle()
   if not self.win then return end
   if self.win:IsShown() then self.win:Hide()
   else self.win:Show(); self:SelectTab(ns.settings.tab or "overview") end
+end
+
+-- Compact: smaller window and font, condensed overview. Extended: full detail.
+function UI:ApplyView()
+  local win = self.win
+  if not win then return end
+  local compact = ns.settings.questView ~= "extended"
+  win:SetScale(compact and 0.82 or 1)
+  win.text:SetFontObject(compact and GameFontHighlightSmall or GameFontHighlight)
+  win.viewBtn:SetText(compact and "Extended" or "Compact")
+  if self.questsPanel then self:LayoutQuestRows() end
+  self:Refresh()
+  if ns.Quests then ns.Quests:UpdateArrow() end
 end
 
 function UI:OnLogin()

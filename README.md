@@ -14,6 +14,15 @@ One addon to rule them all, built for **WoW Forever** (interface 16001).
 | **Timeline** | Exact played time per level, compared with the fastest any of your characters did it. Account records are announced when you level. |
 | **Quests** | Every quest in your log, nearest first, with distance in yards and direction ("312 yd ahead-left (NW)"), plus a floating arrow pointing at the quest you click (or the nearest). **Compact** view: one line per quest. **Extended** view: adds zone, location source and live objectives. Uses the game's quest markers when it has them, otherwise positions the addon learns (where you accepted the quest, where you last made progress). |
 | **Map markers** | Quest markers on the world map with live distance labels (`!` = in progress, `?` = turn in), and a line from you to the arrow's quest. Click a marker to target it. Works on zone, continent and city maps. `/o2r mappins` toggles it. |
+| **Route mode** | Numbers every located quest objective, turn-in and waypoint into the shortest walking order (1, 2, 3...), draws it on the world map, and the arrow walks you through it. Built from your own quest log, so it covers Forever's new quests. Straight-line legs, not road-following. `/o2r route` toggles it. |
+| **Waypoints** | TomTom-style `/way 45.2 60.1 Name` (or `/o2r way`), or **Ctrl+click** the world map. Shown in the arrow, list and map, cleared on arrival. `/way clear`, `/way list`. If TomTom is installed, `/way` stays TomTom's. |
+| **Coordinates** | Yours and the cursor's on the world map, plus a zone and coordinates line on the HUD. |
+| **Automation** | Auto-repair, auto quest accept and turn-in (no reward choice), single-option gossip skip. Hold **Shift** at an NPC to pause. Steps aside automatically for RestedXP or Guidelime. |
+| **Trainer** | "Train all (N) cost" button at trainers, an even-level reminder, and a Coach tip when you've skipped training. |
+| **Smart arrow** | **Radar ring:** up to 6 small arrows around the big one, each pointing at another nearby quest or route step, with number and distance (click one to make it the target). **Arrival:** the arrow pulses green and shows the quest's objective progress bars. **No direction known** (no location, or position hidden in dungeons): the arrow sweeps like a radar and shows a quest card with live objective bars for your zone. **Nothing to track:** time and kills to next level. |
+| **Proximity sonar** | Motion-tracker style ping while you move toward the target, faster the closer you get, and a ding on arrival. Silent in combat and when standing still. Uses WoW's own sounds. `/o2r sonar` toggles it. |
+| **Eat & drink** | After each fight a button pops up with your best food and water (conjured first). One click, or one key set with `/o2r eatkey F`, eats *and* drinks. The key only does this while the button is up. WoW requires a key press or click to use items, so it can't be fully automatic. |
+| **Options tab** | A checkbox for every feature. |
 | **Auto-sell junk** | Opening any merchant sells every grey item automatically and prints what you earned. Lifetime junk gold is tracked. `/o2r junk` toggles it. |
 | **Danger guard** | Warns when you target skull-level enemies, mobs +3 levels or more, elites, bosses or hostile players. |
 
@@ -27,6 +36,9 @@ One addon to rule them all, built for **WoW Forever** (interface 16001).
 /o2r quests          quest distance list   /o2r arrow  show/hide quest arrow
 /o2r view [compact|extended]  quest list/arrow/map label detail
 /o2r mappins         quest markers on the world map
+/way 45.2 60.1 Name  waypoint (also /o2r way; /way clear | list)
+/o2r route           route mode on/off
+/o2r eatkey F        key for the eat & drink button (/o2r eatkey clear)
 /o2r reset           restart session    /o2r help
 ```
 

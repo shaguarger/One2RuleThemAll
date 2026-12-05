@@ -251,6 +251,8 @@ Opening a merchant **repairs all gear** (and tells you the cost), on top of sell
 
 At any trainer, a **Train all** button shows how many skills are available and the total cost, then buys everything you can afford. At even levels you get a reminder that new ranks are usually waiting. If you skip your class trainer for two levels or more, the Coach brings it up.
 
+**Range where you look.** Tab to an enemy your main spell can't reach yet, and a pulsing red glow appears right on its name plate with your spell's greyed-out icon and **TOO FAR**. The moment you step into range it flashes green with a soft click, then gets out of the way. Without name plates it sits just below the middle of the screen, and click-targeters can pin it to the mouse cursor with `/o2r rangepos cursor`. For mages it uses Frostbolt (or Fireball before you learn Frostbolt), and every other class has its own main spell. `/o2r rangespell Fire Blast` picks a different one. Exact distances to enemies are hidden on WoW Forever, but spell range checks still work, even in combat.
+
 **Eat & drink after every fight.** When combat ends, a glowing button pops up with your best food and water: conjured items first, then the highest level you can use. **One click or one key eats and drinks at once.** Set the key with `/o2r eatkey F`; it only acts this way while the button is visible. The button disappears when you eat, when the next fight starts, or after 25 seconds. WoW requires a real key press or click to use items, so a single press is as close to automatic as any addon can get.
 
 Every feature has a checkbox in the **Options** tab.

@@ -549,6 +549,8 @@ local OPTIONS = {
   } },
   { title = "Navigation & maps", items = {
     Opt("Quest arrow", "Floating arrow to your target or next route step.", Flag("arrow", "shown")),
+    Opt("Range indicator", "Target an enemy out of your spell's range: a red glow with \"TOO FAR\" on its name plate (or below screen center; /o2r rangepos). In range: a short green flash.", Flag("range", "enabled")),
+    Opt("Range sound", "A click when you step into range.", Flag("range", "sound")),
     Opt("Quest callouts", "On-screen: \"Nearest quest: X, 140 yd ahead-left\" when it changes, and \"You're near: Y\" within 60 yd.", Flag("callouts", "enabled")),
     Opt("All quests under the arrow", "Every quest with a mini arrow and its distance, nearest first. Click one to target it.", Flag("arrow", "list")),
     Opt("Radar ring (more arrows)", "Up to 6 small arrows around the big one for other nearby quests, with distances.", Flag("arrow", "radar")),

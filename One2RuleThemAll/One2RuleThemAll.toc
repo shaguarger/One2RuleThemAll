@@ -19,6 +19,7 @@ Junk.lua
 Automation.lua
 Trainer.lua
 Consume.lua
+Range.lua
 Quests.lua
 MapPins.lua
 MiniPins.lua

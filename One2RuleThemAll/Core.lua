@@ -208,6 +208,7 @@ local DEFAULTS = {
     consume = { enabled = true },
     sonar = { enabled = true },
     callouts = { enabled = true },
+    range = { enabled = true, sound = true, flash = true, anchor = "auto" },
     questView = "compact",
   },
   chars = {},

@@ -832,10 +832,10 @@ function Q:UpdateArrow()
     f.title:SetText(prefix .. e.title)
     local arrived = e.dist < 15
     if arrived then
-      local pulse = ARROW_SIZE + 8 * math.sin(now * 6)
-      f.tex:SetSize(pulse, pulse)
+      -- pulse by brightness only: changing the size would shift everything
+      -- anchored below the arrow (title, bars, list) up and down
       f.tex:SetRotation(0)
-      f.tex:SetVertexColor(0.3, 1, 0.3)
+      f.tex:SetVertexColor(0.3, 1, 0.3, 0.55 + 0.45 * math.sin(now * 6))
     else
       f.tex:SetRotation(e.rel or e.theta)
       if e.complete then f.tex:SetVertexColor(0.3, 1, 0.3) else f.tex:SetVertexColor(1, 0.82, 0.1) end

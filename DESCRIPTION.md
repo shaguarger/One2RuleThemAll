@@ -235,6 +235,38 @@ The **Quests** tab lists every quest in your log, **nearest first**. Each one sh
 
 ---
 
+## Plan, level-ups and gear: your personal coach
+
+**Plan tab.** One look tells you what to do next, in order:
+- spend your talent point
+- visit the trainer (with the spells waiting there)
+- equip the upgrade sitting in your bags
+- turn in finished quests
+- the quests at your level, nearest first
+- dungeon quests, and which dungeon fits now
+- low quests to finish fast or drop, and quests to leave for later
+- quests you could pick up nearby
+- where to level next: WoW Forever's own zone table, since the game itself reports no zone levels
+
+Below that:
+- **Trainer outlook:** the spells and costs for your next few levels, and what can wait when gold is tight.
+- **Profession coach:** your current step, the materials already in your bags, rank gates, Camping 101 goals, and a waypoint to the trainer.
+- **Bag summary:** upgrades, items to sell and their value, and items for the Auction House.
+
+**Level-up card.** Every ding pops up a card: new spells and their cost, your talent point, zones and dungeons that just came into range, and profession ranks you can now train.
+
+**Gear and loot advisor.** Every item tooltip gets a verdict:
+- **UPGRADE +x%** against what you wear, scored with WoW Forever leveling weights and aware of what your class can use
+- **KEEP**: profession material, quest item, or an upgrade once you reach its level
+- **SELL**: too weak, or soulbound and useless to you
+- **AH**: bind-on-equip worth more at the Auction House
+
+When an upgrade lands in your bags you get a note in chat. At quest turn-in the best reward is highlighted: the biggest upgrade, or the highest vendor value if nothing is an upgrade.
+
+**Works with Questie.** With Questie and QuestieDB installed, the quests you could pick up right now show up with their quest giver, distance and direction, in the Quests tab, the route and the callouts. Active quests without a game marker get their objective or turn-in spot from Questie. The data is read live through QuestieDB's public interface; nothing is copied.
+
+---
+
 ## Route mode, waypoints and coordinates
 
 **Route mode** numbers every quest objective, turn-in and waypoint with a known location into the shortest walking order. You see `1.`, `2.`, `3.` in the quest list and on the map, and a gold route line connects the stops. The floating arrow shows *step 1/7* and moves on to the next stop as you go. The route is built live from your own quest log, so it also covers WoW Forever's new quests, with no route file to buy. Legs are straight lines between stops; the game gives addons no road data.
@@ -252,6 +284,8 @@ Opening a merchant **repairs all gear** (and tells you the cost), on top of sell
 At any trainer, a **Train all** button shows how many skills are available and the total cost, then buys everything you can afford. At even levels you get a reminder that new ranks are usually waiting. If you skip your class trainer for two levels or more, the Coach brings it up.
 
 **Range where you look.** Tab to an enemy your main spell can't reach yet, and a pulsing red glow appears right on its name plate with your spell's greyed-out icon and **TOO FAR**. The moment you step into range it flashes green with a soft click, then gets out of the way. Without name plates it sits just below the middle of the screen, and click-targeters can pin it to the mouse cursor with `/o2r rangepos cursor`. For mages it uses Frostbolt (or Fireball before you learn Frostbolt), and every other class has its own main spell. `/o2r rangespell Fire Blast` picks a different one. Exact distances to enemies are hidden on WoW Forever, but spell range checks still work, even in combat.
+
+**Cast without gaps.** A slim timing bar under your character fills during each cast or global cooldown. It turns green and says **NOW** as soon as your next press will be queued, so the next spell follows without a pause. One checkbox switches on WoW's own **hold-to-cast**: hold your Frostbolt key and the Frostbolts keep coming. That's the legal way to "auto attack" as a caster, because addons themselves may never cast for you.
 
 **Eat & drink after every fight.** When combat ends, a glowing button pops up with your best food and water: conjured items first, then the highest level you can use. **One click or one key eats and drinks at once.** Set the key with `/o2r eatkey F`; it only acts this way while the button is visible. The button disappears when you eat, when the next fight starts, or after 25 seconds. WoW requires a real key press or click to use items, so a single press is as close to automatic as any addon can get.
 

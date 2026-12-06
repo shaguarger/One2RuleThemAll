@@ -1,15 +1,17 @@
 ## Interface: 16001
 ## Title: |cffe6b422One2RuleThemAll|r
-## Notes: One addon to rule them all: leveling speed, ETA, alts, goals, death lessons and a danger guard. Built for WoW Forever.
+## Notes: One addon to rule them all: leveling coach, quest navigation, gear advisor, professions and more. Built for WoW Forever. Works with Questie.
 ## Author: Arne
-## Version: 1.0.0
+## Version: 1.1.0
 ## SavedVariables: One2RuleThemAllDB
+## OptionalDeps: Questie, QuestieDB
 ## IconTexture: Interface\Icons\INV_Jewelry_Ring_03
 ## AddonCompartmentFunc: One2RuleThemAll_OnAddonCompartmentClick
 ## AddonCompartmentFuncOnEnter: One2RuleThemAll_OnAddonCompartmentEnter
 ## AddonCompartmentFuncOnLeave: One2RuleThemAll_OnAddonCompartmentLeave
 
 Core.lua
+Data.lua
 Session.lua
 Roster.lua
 Guard.lua
@@ -20,7 +22,12 @@ Automation.lua
 Trainer.lua
 Consume.lua
 Range.lua
+Casting.lua
+Probe.lua
+QuestieBridge.lua
 Quests.lua
 MapPins.lua
 MiniPins.lua
+Advisor.lua
+Plan.lua
 UI.lua

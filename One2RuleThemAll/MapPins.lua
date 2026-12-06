@@ -114,7 +114,10 @@ function M:Update()
   -- most important first: target, then route steps, then by distance;
   -- later markers that would overlap an earlier label only show their number
   local order = {}
-  for _, e in ipairs(Q.list) do if e.map then order[#order + 1] = e end end
+  for _, e in ipairs(Q.list) do
+    -- quests to pick up only get a label when they're part of the route
+    if e.map and (not e.isAvailable or e.step) then order[#order + 1] = e end
+  end
   local function prio(e)
     if target and e.questID == target.questID then return -1 end
     if e.step then return e.step end
@@ -138,7 +141,9 @@ function M:Update()
         p:ClearAllPoints()
         local s = p:GetScale()
         p:SetPoint("CENTER", canvas, "TOPLEFT", x * cw / s, -y * ch / s)
-        p.icon:SetTexture(e.isWaypoint and ICON_WAY or (e.complete and ICON_DONE or ICON_OPEN))
+        -- Blizzard and Questie draw the quest icons; we only add labels.
+        -- Your own waypoints are the exception: nobody else shows them.
+        if e.isWaypoint then p.icon:SetTexture(ICON_WAY); p.icon:Show() else p.icon:Hide() end
         if isTarget then p.glow:Show() else p.glow:Hide() end
         local dist = e.dist and Q.Yards(e.dist) or (e.fixedDist and ("~" .. Q.Yards(e.fixedDist))) or ""
         local step = e.step and (ns.C .. e.step .. ".|r ") or ""
@@ -226,7 +231,7 @@ function M:UpdateAreas(canvas, mapID)
   if blob.SetMapID then pcall(blob.SetMapID, blob, mapID) end
   if blob.DrawNone then pcall(blob.DrawNone, blob) end
   for _, e in ipairs(ns.Quests.list) do
-    if not e.isWaypoint and e.questID > 0 and not e.complete then
+    if not e.isWaypoint and not e.isAvailable and e.questID > 0 and not e.complete then
       pcall(blob.DrawBlob, blob, e.questID, true)
     end
   end

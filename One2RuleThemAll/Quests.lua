@@ -106,6 +106,22 @@ function Q.Project(map, x, y, target)
   end
 end
 
+-- Nearest of several {map, x, y, label} spots to the player (first one when
+-- no distance can be worked out).
+function Q.Nearest(spots, pm, px, py)
+  if type(spots) ~= "table" or #spots == 0 then return nil end
+  if not pm then return spots[1] end
+  local best, bestD
+  for _, s in ipairs(spots) do
+    local dx, dy = Q.Delta(pm, px, py, s[1], s[2], s[3])
+    if dx then
+      local d = dx * dx + dy * dy
+      if not bestD or d < bestD then best, bestD = s, d end
+    end
+  end
+  return best or spots[1]
+end
+
 -- Yards east and yards south from point P to point T, or nil.
 function Q.Delta(pm, px, py, tm, tx, ty)
   if pm == tm then
@@ -210,6 +226,8 @@ function Q.Scan()
   end
 
   local learned = ns.char.questPos
+  local QB = ns.QuestieBridge
+  local pm, px, py = Q.PlayerPos()
   local zone
   local n = Get(L.GetNumQuestLogEntries) or 0
   for i = 1, n do
@@ -226,7 +244,17 @@ function Q.Scan()
         local p = poi[id]
         if p then
           e.map, e.x, e.y, e.source = p[1], p[2], p[3], "map"
-        elseif L.GetNextWaypoint then
+        end
+        -- Questie: nearest objective spot, or the turn-in NPC when complete
+        if not e.map and QB and QB.ready then
+          local spots = e.complete and QB.TurnInSpots(id) or QB.ObjectiveSpots(id)
+          local s = Q.Nearest(spots, pm, px, py)
+          if s then
+            e.map, e.x, e.y = s[1], s[2], s[3]
+            e.source = (e.complete and "Questie turn-in: " or "Questie: ") .. (s[4] or "objective")
+          end
+        end
+        if not e.map and L.GetNextWaypoint then
           local m, x, y = Get(L.GetNextWaypoint, id)
           if m and x and y then e.map, e.x, e.y, e.source = m, x, y, "route" end
         end
@@ -271,8 +299,63 @@ function Q.Scan()
       map = w[1], x = w[2], y = w[3], mapName = MapName(w[1]),
     }
   end
+
+  -- quests you could pick up now (from Questie), at a sensible level
+  if QB and QB.ready and ns.settings.questie.available then
+    local lvl = Get(UnitLevel, "player") or 1
+    for _, a in ipairs(QB.Available()) do
+      if (a.reqLevel or 0) <= lvl and (not a.level or a.level >= lvl - 5) then
+        local s = Q.Nearest(a.spots, pm, px, py)
+        if s then
+          list[#list + 1] = {
+            questID = a.questID, title = a.title, level = a.level, isAvailable = true, giver = s[4] or a.giver,
+            source = "pick up: " .. (s[4] or a.giver or "?"), map = s[1], x = s[2], y = s[3], mapName = MapName(s[1]),
+          }
+        end
+      end
+    end
+  end
   Q.list = list
-  Q.routeStale = true
+  -- recompute the route only when quests come or go (keeps step numbers steady)
+  local ids = {}
+  for _, e in ipairs(list) do ids[#ids + 1] = tostring(e.questID) .. (e.complete and "c" or "") end
+  table.sort(ids)
+  local sig = table.concat(ids, ",")
+  if sig ~= Q.listSig then Q.listSig, Q.routeStale = sig, true end
+  Q.ApplyRoute()
+end
+
+---------------------------------------------------------------------------
+-- Display order with hysteresis: two entries only swap when one is clearly
+-- closer, so rows don't shuffle while distances wobble by a few yards.
+---------------------------------------------------------------------------
+local displayOrder = {}
+
+function Q.DisplayList()
+  local byID, out, seen = {}, {}, {}
+  for _, e in ipairs(Q.list) do byID[e.questID] = e end
+  for _, id in ipairs(displayOrder) do
+    local e = byID[id]
+    if e then out[#out + 1] = e; seen[id] = true end
+  end
+  for _, e in ipairs(Q.list) do
+    if not seen[e.questID] then out[#out + 1] = e end
+  end
+  local function key(e) return e.dist or e.fixedDist or math.huge end
+  for _ = 1, #out do
+    local swapped = false
+    for i = 1, #out - 1 do
+      local a, b = key(out[i]), key(out[i + 1])
+      if a > b * 1.08 + 15 then
+        out[i], out[i + 1] = out[i + 1], out[i]
+        swapped = true
+      end
+    end
+    if not swapped then break end
+  end
+  wipe(displayOrder)
+  for i, e in ipairs(out) do displayOrder[i] = e.questID end
+  return out
 end
 
 ---------------------------------------------------------------------------
@@ -358,7 +441,10 @@ function Q.ComputeRoute()
   local pm, px, py = Q.PlayerPos()
   if not pm then return end
   local pending = {}
-  for _, e in ipairs(Q.list) do if e.dist then pending[#pending + 1] = e end end
+  local withAvail = ns.settings.questie.availableInRoute
+  for _, e in ipairs(Q.list) do
+    if e.dist and (not e.isAvailable or withAvail) then pending[#pending + 1] = e end
+  end
   local cm, cx, cy = pm, px, py
   while #pending > 0 and #Q.route < ROUTE_MAX do
     local bestI, bestD
@@ -372,6 +458,23 @@ function Q.ComputeRoute()
     Q.route[#Q.route + 1] = e
     e.step = #Q.route
     cm, cx, cy = e.map, e.x, e.y
+  end
+  Q.routeIDs = {}
+  for i, e in ipairs(Q.route) do Q.routeIDs[i] = e.questID end
+end
+
+-- After a quest-log rescan the entries are new tables: put the steps back.
+function Q.ApplyRoute()
+  Q.route = {}
+  if not (ns.settings.route.enabled and Q.routeIDs) then return end
+  local byID = {}
+  for _, e in ipairs(Q.list) do byID[e.questID] = e end
+  for _, id in ipairs(Q.routeIDs) do
+    local e = byID[id]
+    if e then
+      Q.route[#Q.route + 1] = e
+      e.step = #Q.route
+    end
   end
 end
 
@@ -468,6 +571,25 @@ function Q:CreateArrow()
   f:ClearAllPoints()
   if cfg.point then f:SetPoint(cfg.point[1], UIParent, cfg.point[2], cfg.point[3], cfg.point[4])
   else f:SetPoint("TOP", UIParent, "TOP", 0, -230) end
+  -- always hang the card from its top-left corner: height changes then only
+  -- move the bottom edge, never the arrow or the list
+  f:SetHeight(cfg.height or 520)
+  local left, top = f:GetLeft(), f:GetTop()
+  if left and top then
+    f:ClearAllPoints()
+    f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
+    cfg.point = { "TOPLEFT", "BOTTOMLEFT", left, top }
+  end
+
+  -- footer + mouse wheel for the quest list
+  f.more = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  f.more:SetPoint("BOTTOM", 0, 7)
+  f.listOffset = 0
+  f:EnableMouseWheel(true)
+  f:SetScript("OnMouseWheel", function(self, delta)
+    self.listOffset = math.max(0, (self.listOffset or 0) - delta * 3)
+    Q:UpdateArrow()
+  end)
 
   -- dark card so the arrow stays readable over name plates and busy scenes
   local card = CreateFrame("Frame", nil, f, _G.BackdropTemplateMixin and "BackdropTemplate" or nil)
@@ -502,8 +624,10 @@ function Q:CreateArrow()
   f:SetScript("OnDragStart", function(self) if not cfg.locked then self:StartMoving() end end)
   f:SetScript("OnDragStop", function(self)
     self:StopMovingOrSizing()
-    local p, _, rp, x, y = self:GetPoint()
-    cfg.point = { p, rp, x, y }
+    local left, top = self:GetLeft(), self:GetTop()
+    self:ClearAllPoints()
+    self:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
+    cfg.point = { "TOPLEFT", "BOTTOMLEFT", left, top }
   end)
   f:SetScript("OnClick", function(_, button)
     if button == "RightButton" then
@@ -596,7 +720,7 @@ local function LocalQuests()
   local zone = Get(_G.GetRealZoneText)
   local here, open = {}, {}
   for _, e in ipairs(Q.list) do
-    if not e.isWaypoint then
+    if not e.isWaypoint and not e.isAvailable then
       if zone and e.zone == zone then here[#here + 1] = e end
       if not e.complete then open[#open + 1] = e end
     end
@@ -604,111 +728,6 @@ local function LocalQuests()
   return (#here > 0 and here or open), zone
 end
 
----------------------------------------------------------------------------
--- Radar ring: small arrows around the big one for other nearby quests
----------------------------------------------------------------------------
-local RADAR_R = 60       -- ring radius
-local RADAR_MAX = 6
-local RADAR_SPACE = 58   -- extra room above/below the big arrow
-
-local function Blip(f, i)
-  f.blips = f.blips or {}
-  local b = f.blips[i]
-  if b then return b end
-  b = CreateFrame("Button", nil, f)
-  b:SetSize(26, 26)
-  b.tex = b:CreateTexture(nil, "ARTWORK")
-  b.tex:SetAllPoints()
-  Q.SetArrowTexture(b.tex)
-  b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  b.label:SetPoint("TOP", b, "BOTTOM", 0, 1)
-  local font, size = b.label:GetFont()
-  if font then b.label:SetFont(font, (size or 10) - 1, "OUTLINE") end
-  b:SetScript("OnClick", function(self) if self.questID then Q.SetTarget(self.questID) end end)
-  b:SetScript("OnEnter", function(self)
-    if not self.group then return end
-    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    for _, c in ipairs(self.group) do
-      GameTooltip:AddDoubleLine(c.num .. ". " .. c.e.title, Q.Describe(c.e), 1, 0.82, 0, 1, 1, 1)
-    end
-    GameTooltip:AddLine("Click: make the nearest one the main arrow", 0.6, 0.6, 0.6)
-    GameTooltip:Show()
-  end)
-  b:SetScript("OnLeave", function() GameTooltip:Hide() end)
-  f.blips[i] = b
-  return b
-end
-
-local MERGE_ANGLE = 0.45  -- radians (~26 deg): closer than this = one blip
-
-local function ShortDist(d)
-  if d >= 1000 then return string.format("%.1fk", d / 1000) end
-  return tostring(math.floor(d + 0.5))
-end
-
-local function DrawRadar(f, main)
-  local shown = 0
-  if main and ns.settings.arrow.radar then
-    -- candidates: next route steps (or nearest quests), excluding the target
-    local source = (ns.settings.route.enabled and Q.route and #Q.route > 1) and Q.route or Q.list
-    local cands = {}
-    for idx, e in ipairs(source) do
-      if #cands >= 12 then break end
-      if e ~= main and e.dist then
-        cands[#cands + 1] = { e = e, num = e.step or idx, angle = (e.rel or e.theta) % (math.pi * 2) }
-      end
-    end
-    -- merge blips that point the same way into one
-    table.sort(cands, function(a, b) return a.angle < b.angle end)
-    local groups = {}
-    for _, c in ipairs(cands) do
-      local g = groups[#groups]
-      if g and c.angle - g.last < MERGE_ANGLE then
-        g.items[#g.items + 1] = c
-        g.last = c.angle
-      else
-        groups[#groups + 1] = { items = { c }, last = c.angle }
-      end
-    end
-    -- wrap-around: first and last group may touch across 0/360 degrees
-    if #groups > 1 then
-      local first, last = groups[1], groups[#groups]
-      if (first.items[1].angle + math.pi * 2) - last.last < MERGE_ANGLE then
-        for _, c in ipairs(first.items) do last.items[#last.items + 1] = c end
-        table.remove(groups, 1)
-      end
-    end
-
-    for _, g in ipairs(groups) do
-      if shown >= RADAR_MAX then break end
-      shown = shown + 1
-      local b = Blip(f, shown)
-      -- direction: circular mean; nearest item is the click target
-      local sx, sy, nearest, lo, hi = 0, 0, nil, nil, nil
-      for _, c in ipairs(g.items) do
-        sx, sy = sx + math.cos(c.angle), sy + math.sin(c.angle)
-        if not nearest or c.e.dist < nearest.e.dist then nearest = c end
-        lo = (not lo or c.num < lo) and c.num or lo
-        hi = (not hi or c.num > hi) and c.num or hi
-      end
-      local angle = atan2(sy, sx)
-      b:ClearAllPoints()
-      b:SetPoint("CENTER", f.tex, "CENTER", -math.sin(angle) * RADAR_R, math.cos(angle) * RADAR_R)
-      b.tex:SetRotation(angle)
-      local e = nearest.e
-      if e.isWaypoint then b.tex:SetVertexColor(0.5, 0.8, 1)
-      elseif e.complete then b.tex:SetVertexColor(0.3, 1, 0.3)
-      else b.tex:SetVertexColor(1, 0.82, 0.1, 0.9) end
-      local nums = (#g.items == 1) and tostring(lo) or (lo .. "-" .. hi)
-      b.label:SetText(nums .. " |cffbbbbbb" .. ShortDist(e.dist) .. "|r")
-      b.questID = e.questID
-      b.group = g.items
-      b:Show()
-    end
-  end
-  for i = shown + 1, #(f.blips or {}) do f.blips[i]:Hide() end
-  return shown > 0
-end
 
 ---------------------------------------------------------------------------
 -- Quest list under the arrow: every quest with mini arrow and distance
@@ -765,18 +784,29 @@ local function ObjectiveLine(e)
   return table.concat(parts, "|cff666666  ·  |r")
 end
 
-local function FillList(f, rowsAbove)
+-- Fills the list into `space` pixels (fixed card height); the rest scrolls.
+local function FillList(f, rowsAbove, space)
   local n = 0
   local y = -8 - rowsAbove * ROW_H
+  local limit = y - (space or 1e6)
   local withObj = ns.settings.arrow.objectives
+  local hiddenBefore, hiddenAfter = 0, 0
   if ns.settings.arrow.list then
     local target = Q.Target()
-    for _, e in ipairs(Q.list) do
-      if n >= LIST_MAX then break end
-      n = n + 1
-      local r = ListRow(f, n)
+    local all = Q.DisplayList()
+    local maxOff = math.max(0, #all - 1)
+    f.listOffset = math.min(f.listOffset or 0, maxOff)
+    hiddenBefore = f.listOffset
+    for idx, e in ipairs(all) do
+      if idx > f.listOffset then
       local line = withObj and not e.complete and ObjectiveLine(e) or ""
       local h = (line ~= "") and (LIST_H + 12) or LIST_H
+      if n >= LIST_MAX or y - h < limit then
+        hiddenAfter = #all - idx + 1
+        break
+      end
+      n = n + 1
+      local r = ListRow(f, n)
       r:SetHeight(h)
       r:ClearAllPoints()
       r:SetPoint("TOP", f.info, "BOTTOM", 0, y)
@@ -794,13 +824,20 @@ local function FillList(f, rowsAbove)
         r.arrow:Hide()
       end
       local color = (target and target.questID == e.questID) and ns.C
-        or (e.complete and "|cff40ff40") or (e.isWaypoint and "|cff80ccff") or "|cffdddddd"
-      r.name:SetText((e.step and (e.step .. ". ") or "") .. color .. e.title .. "|r")
+        or (e.complete and "|cff40ff40") or (e.isWaypoint and "|cff80ccff") or (e.isAvailable and "|cffffff40") or "|cffdddddd"
+      r.name:SetText((e.step and (e.step .. ". ") or "") .. (e.isAvailable and "|cffffff40!|r " or "") .. color .. e.title .. "|r")
       r.dist:SetText(e.dist and Q.Yards(e.dist) or (e.fixedDist and ("~" .. Q.Yards(e.fixedDist))) or "|cff777777?|r")
       r:Show()
+      end
     end
   end
   for i = n + 1, #(f.list or {}) do f.list[i]:Hide() end
+  if f.more then
+    local parts = {}
+    if hiddenBefore > 0 then parts[#parts + 1] = hiddenBefore .. " above" end
+    if hiddenAfter > 0 then parts[#parts + 1] = "+" .. hiddenAfter .. " more" end
+    f.more:SetText(#parts > 0 and (table.concat(parts, "  ·  ") .. "  (mouse wheel)") or "")
+  end
   return n > 0 and (-y - rowsAbove * ROW_H) or 0
 end
 
@@ -815,7 +852,9 @@ function Q:UpdateArrow()
   f.tex:Show()
   f.tex:SetSize(ARROW_SIZE, ARROW_SIZE)
   local radar = ns.settings.arrow.radar and e and e.dist and Q.hasPosition
-  local space = radar and RADAR_SPACE or 0
+  -- reserve the ring's room whenever the ring is enabled, so the layout
+  -- doesn't jump when a direction becomes (un)known
+  local space = 0
   f.tex:ClearAllPoints()
   f.tex:SetPoint("TOP", 0, -6 - space)
   f.title:ClearAllPoints()
@@ -846,9 +885,7 @@ function Q:UpdateArrow()
     if extended then text = text .. "\n|cff9d9d9d" .. Q.SourceLabel(e) .. "|r" end
     f.info:SetText(text)
     if arrived or extended then rows = FillRows(f, { e }, false) else FillRows(f, {}, false) end
-    DrawRadar(f, radar and e or nil)
   else
-    DrawRadar(f, nil)
     -- 2. no direction possible: scanning sweep + quest card with progress bars
     f.tex:SetRotation((now * 1.6) % (math.pi * 2))
     local a = 0.55 + 0.35 * math.sin(now * 3)
@@ -872,8 +909,17 @@ function Q:UpdateArrow()
       FillRows(f, {}, false)
     end
   end
-  local listH = FillList(f, rows)
-  f:SetHeight(ARROW_SIZE + 58 + 2 * space + rows * ROW_H + listH)
+  if ns.settings.arrow.list then
+    -- fixed card: header (arrow, ring, title, info) + objective bars + list
+    local cardH = ns.settings.arrow.height or 520
+    local header = 6 + 2 * space + ARROW_SIZE + 4 + 14 + (f.info:GetStringHeight() or 12)
+    FillList(f, rows, cardH - header - rows * ROW_H - 8 - 20)
+    f:SetHeight(cardH)
+  else
+    FillList(f, rows)
+    f.more:SetText("")
+    f:SetHeight(ARROW_SIZE + 58 + 2 * space + rows * ROW_H)
+  end
   f:Show()
 end
 
@@ -933,7 +979,11 @@ function Q.Callouts(now)
     if e.dist and e.dist < NEAR and e.dist >= 15 and not announcedNear[e.questID] then
       announcedNear[e.questID] = true
       lastCallout = now
-      ns.Alert("You're near: " .. e.title .. "  (" .. Where(e) .. ")", 0.4, 1, 0.4, false)
+      if e.isAvailable then
+        ns.Alert("Quest to pick up: " .. e.title .. "  (" .. (e.giver or "?") .. ", " .. Where(e) .. ")", 1, 1, 0.3, false)
+      else
+        ns.Alert("You're near: " .. e.title .. "  (" .. Where(e) .. ")", 0.4, 1, 0.4, false)
+      end
       if PlaySound then pcall(PlaySound, (SOUNDKIT and SOUNDKIT.MAP_PING) or 3175, "SFX") end
       return
     end
@@ -964,7 +1014,7 @@ driver:SetScript("OnUpdate", function(_, elapsed)
   ns.safecall(function()
     if Q.dirty or not Q.lastScan or GetTime() - Q.lastScan > SCAN_EVERY then Q.Scan() end
     Q.Update()
-    if not Q.lastRoute or GetTime() - Q.lastRoute > 1 or Q.routeStale then
+    if not Q.lastRoute or GetTime() - Q.lastRoute > 10 or Q.routeStale then
       Q.lastRoute, Q.routeStale = GetTime(), false
       Q.ComputeRoute()
     end
@@ -997,6 +1047,13 @@ function Q:OnLogin()
   ns:Command("callouts", "- 'nearest quest' / 'you're near' messages on/off", function()
     ns.settings.callouts.enabled = not ns.settings.callouts.enabled
     ns.Print("quest callouts " .. (ns.settings.callouts.enabled and "|cff40ff40on|r" or "|cffff4040off|r") .. ".")
+  end)
+  ns:Command("arrowheight", "<200-1000> - fixed height of the arrow card", function(arg)
+    local h = tonumber(arg)
+    if not h or h < 200 or h > 1000 then ns.Print("usage: /o2r arrowheight 520") return end
+    ns.settings.arrow.height = math.floor(h)
+    Q:UpdateArrow()
+    ns.Print("arrow card height: " .. ns.settings.arrow.height .. ".")
   end)
   ns:Command("list", "- all quests with distance under the arrow on/off", function()
     ns.settings.arrow.list = not ns.settings.arrow.list

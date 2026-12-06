@@ -130,7 +130,8 @@ end
 ---------------------------------------------------------------------------
 local TABS = {
   { key = "overview", label = "Overview" },
-  { key = "chars", label = "Characters" },
+  { key = "plan", label = "Plan" },
+  { key = "chars", label = "Chars" },
   { key = "quests", label = "Quests" },
   { key = "goals", label = "Goals" },
   { key = "deaths", label = "Deaths" },
@@ -183,8 +184,8 @@ function UI:CreateWindow()
   win.tabs = {}
   for i, def in ipairs(TABS) do
     local b = CreateFrame("Button", nil, win, "UIPanelButtonTemplate")
-    b:SetSize(82, 22)
-    b:SetPoint("TOPLEFT", 14 + (i - 1) * 85, -46)
+    b:SetSize(72, 22)
+    b:SetPoint("TOPLEFT", 14 + (i - 1) * 74, -46)
     b:SetText(def.label)
     b:SetScript("OnClick", function() UI:SelectTab(def.key) end)
     b.key = def.key
@@ -344,8 +345,9 @@ function UI:CreateQuestsPanel()
   p.mode:SetSize(126, 20)
   p.mode:SetPoint("TOPRIGHT", 0, 0)
   p.mode:SetScript("OnClick", function()
-    ns.settings.questView = ns.settings.questView == "extended" and "compact" or "extended"
-    UI:ApplyView()
+    p.showAvail = not p.showAvail
+    p.offset = 0
+    UI:RenderQuests()
   end)
 
   p.rows = {}
@@ -422,7 +424,7 @@ function UI:LayoutQuestRows()
   local ext = true -- the Quests tab always shows full details
   local h = ext and 38 or 22
   self.questRowsVisible = ext and 8 or QROWS
-  p.mode:Hide()
+  p.mode:Show()
   for i, row in ipairs(p.rows) do
     row:SetHeight(h)
     row:ClearAllPoints()
@@ -452,17 +454,28 @@ end
 function UI:RenderQuests()
   local p, Q = self.questsPanel, ns.Quests
   local ext = true -- the Quests tab always shows full details
-  local list = Q.list
+  -- two views: your quests, or quests you could pick up (from Questie)
+  local list, availCount = {}, 0
+  for _, e in ipairs(Q.DisplayList()) do
+    if e.isAvailable then availCount = availCount + 1 end
+    if (e.isAvailable and true or false) == (p.showAvail and true or false) then list[#list + 1] = e end
+  end
+  local QB = ns.QuestieBridge
+  p.mode:SetText(p.showAvail and "My quests" or ("To pick up (" .. availCount .. ")"))
+  if not (QB and QB.ready) and not p.showAvail then p.mode:SetText("To pick up") end
   local target = ns.settings.arrow.questID
   p.offset = math.min(p.offset or 0, math.max(0, #list - self.questRowsVisible))
 
-  if #list == 0 then
+  if #list == 0 and p.showAvail then
+    p.header:SetText((QB and QB.ready) and "No quests to pick up at your level nearby (Questie)."
+      or "Install Questie (with QuestieDB) to see quests you haven't started yet.")
+  elseif #list == 0 then
     p.header:SetText("Your quest log is empty.")
   elseif not Q.hasPosition then
     p.header:SetText("Your position isn't available here (instance or restricted area).")
   else
     local routeOn = ns.settings.route.enabled and ns.Quests.route and #ns.Quests.route > 1
-    p.header:SetText(#list .. " entries, nearest first." ..
+    p.header:SetText((p.showAvail and (#list .. " quests to pick up, nearest first.") or (#list .. " entries, nearest first.")) ..
       (routeOn and " Numbers = shortest route." or "") .. " Click: arrow target. Right-click a [way]: delete.")
   end
 
@@ -487,6 +500,7 @@ function UI:RenderQuests()
       if target == e.questID then row.sel:Show() else row.sel:Hide() end
       if ext then
         local parts = {}
+        if e.isAvailable then parts[#parts + 1] = "|cffffff40from " .. (e.giver or "?") .. "|r" end
         if e.zone then parts[#parts + 1] = e.zone end
         if e.source then parts[#parts + 1] = Q.SourceLabel(e) end
         if e.objectives and #e.objectives > 0 then parts[#parts + 1] = table.concat(e.objectives, ", ") end
@@ -551,17 +565,22 @@ local OPTIONS = {
     Opt("Quest arrow", "Floating arrow to your target or next route step.", Flag("arrow", "shown")),
     Opt("Range indicator", "Target an enemy out of your spell's range: a red glow with \"TOO FAR\" on its name plate (or below screen center; /o2r rangepos). In range: a short green flash.", Flag("range", "enabled")),
     Opt("Range sound", "A click when you step into range.", Flag("range", "sound")),
+    Opt("Hold-to-cast", "WoW's own setting: hold a spell key on your action bar and it keeps casting. The legal way to auto-attack as a caster.",
+      function() return ns.Casting and ns.Casting.HoldToCast() end,
+      function(v) if ns.Casting then ns.Casting.SetHoldToCast(v) end end),
+    Opt("Cast timing bar", "Fills during your cast/GCD and turns green \"NOW\" when your next press will be queued. Move: /o2r castbarpos", Flag("casting", "bar")),
     Opt("Quest callouts", "On-screen: \"Nearest quest: X, 140 yd ahead-left\" when it changes, and \"You're near: Y\" within 60 yd.", Flag("callouts", "enabled")),
     Opt("All quests under the arrow", "Every quest with a mini arrow and its distance, nearest first. Click one to target it.", Flag("arrow", "list")),
-    Opt("Radar ring (more arrows)", "Up to 6 small arrows around the big one for other nearby quests, with distances.", Flag("arrow", "radar")),
     Opt("Proximity sonar", "Motion-tracker style ping while you move: faster the closer you get, a ding on arrival. Silent in combat.", Flag("sonar", "enabled")),
     Opt("Route mode", "Number quests into the shortest route; the arrow follows it.",
       function() return ns.settings.route.enabled end,
       function(v) ns.settings.route.enabled = v; ns.Quests.routeStale = true end),
     Opt("Objectives under each quest", "Second line per quest in the arrow list: every objective with progress (3/8 ...).", Flag("arrow", "objectives")),
     Opt("Quest areas on world map", "Draw the objective areas of ALL quests at once, not only the one you click.", Flag("mapPins", "areas")),
-    Opt("Quest markers on minimap", "All quests on the minimap with distance; out-of-range ones point from the rim.", Flag("mapPins", "minimap")),
-    Opt("Quest markers on world map", "Markers with distances and the route line.", Flag("mapPins", "shown")),
+    Opt("Target arrow on minimap", "One arrow on the rim of Blizzard's minimap toward your target / next route step, with distance.", Flag("mapPins", "minimap")),
+    Opt("Route & distances on world map", "Route line plus number and distance labels next to the map's own quest markers.", Flag("mapPins", "shown")),
+    Opt("Questie: quests to pick up", "With Questie installed: quests you can start now join the list, route and callouts.", Flag("questie", "available")),
+    Opt("Questie: pick-ups in route", "Include quest givers in the shortest route.", Flag("questie", "availableInRoute")),
   } },
 }
 
@@ -579,7 +598,7 @@ function UI:CreateOptionsPanel()
     for i, opt in ipairs(group.items) do
       local cb = CreateFrame("CheckButton", nil, p, "UICheckButtonTemplate")
       cb:SetSize(24, 24)
-      cb:SetPoint("TOPLEFT", x, -18 - (i - 1) * 25)
+      cb:SetPoint("TOPLEFT", x, -18 - (i - 1) * 23)
       local label = cb:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
       label:SetPoint("LEFT", cb, "RIGHT", 4, 0)
       label:SetText(opt.label)
@@ -821,7 +840,8 @@ function UI:Refresh()
     self:LayoutQuestRows()
     self:RenderQuests()
   else
-    self:SetText((RENDER[key] or Overview)())
+    local render = RENDER[key] or (self.extraTabs and self.extraTabs[key]) or Overview
+    self:SetText(render())
   end
 end
 

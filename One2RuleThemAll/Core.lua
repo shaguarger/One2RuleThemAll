@@ -199,7 +199,7 @@ local DEFAULTS = {
     guard = { enabled = true, levelDiff = 3, sound = true, elites = true, players = true },
     coach = { chatTips = true },
     junk = { enabled = true },
-    arrow = { shown = true, locked = false, radar = true, list = true, objectives = true },
+    arrow = { shown = true, locked = false, radar = false, list = false, objectives = true, height = 520 },
     mapPins = { shown = true, areas = true, minimap = true },
     auto = { repair = true, quests = true, gossip = true, yieldToGuides = true },
     route = { enabled = true },
@@ -209,6 +209,10 @@ local DEFAULTS = {
     sonar = { enabled = true },
     callouts = { enabled = true },
     range = { enabled = true, sound = true, flash = true, anchor = "auto" },
+    casting = { bar = true },
+    questie = { use = true, available = true, availableInRoute = true, hideOwnPins = true },
+    advisor = { tooltips = true, upgrades = true, rewards = true },
+    plan = { levelCard = true },
     questView = "compact",
   },
   chars = {},
@@ -242,6 +246,16 @@ ns:On("ADDON_LOADED", function(_, name)
   One2RuleThemAllDB = merge(type(One2RuleThemAllDB) == "table" and One2RuleThemAllDB or {}, DEFAULTS)
   ns.db = One2RuleThemAllDB
   ns.settings = ns.db.settings
+
+  -- one-time migrations when defaults change meaningfully
+  local s = ns.settings
+  if (ns.db.schema or 1) < 2 then
+    -- v2: no radar ring and no on-screen list (both live in the original
+    -- maps / the window now); minimap shows one rim arrow instead of icons
+    s.arrow.radar = false
+    s.arrow.list = false
+    ns.db.schema = 2
+  end
 end)
 
 ns:On("PLAYER_LOGIN", function()

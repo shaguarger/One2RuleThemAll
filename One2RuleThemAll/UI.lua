@@ -568,7 +568,6 @@ local OPTIONS = {
     Opt("Hold-to-cast", "WoW's own setting: hold a spell key on your action bar and it keeps casting. The legal way to auto-attack as a caster.",
       function() return ns.Casting and ns.Casting.HoldToCast() end,
       function(v) if ns.Casting then ns.Casting.SetHoldToCast(v) end end),
-    Opt("Cast timing bar", "Fills during your cast/GCD and turns green \"NOW\" when your next press will be queued. Move: /o2r castbarpos", Flag("casting", "bar")),
     Opt("Quest callouts", "On-screen: \"Nearest quest: X, 140 yd ahead-left\" when it changes, and \"You're near: Y\" within 60 yd.", Flag("callouts", "enabled")),
     Opt("All quests under the arrow", "Every quest with a mini arrow and its distance, nearest first. Click one to target it.", Flag("arrow", "list")),
     Opt("Proximity sonar", "Motion-tracker style ping while you move: faster the closer you get, a ding on arrival. Silent in combat.", Flag("sonar", "enabled")),

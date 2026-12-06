@@ -209,7 +209,6 @@ local DEFAULTS = {
     sonar = { enabled = true },
     callouts = { enabled = true },
     range = { enabled = true, sound = true, flash = true, anchor = "auto" },
-    casting = { bar = true },
     questie = { use = true, available = true, availableInRoute = true, hideOwnPins = true },
     advisor = { tooltips = true, upgrades = true, rewards = true },
     plan = { levelCard = true },

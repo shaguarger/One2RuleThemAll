@@ -260,6 +260,8 @@ function Plan.Render()
   local add = function(s) out[#out + 1] = s end
   local lvl = Level()
 
+  local cap = ns.Session.ToCapText and ns.Session:ToCapText(nil, true)
+  if cap then add(C .. "Road to|r " .. cap) add("") end
   add(C .. "Next steps|r")
   local steps = Plan.NextSteps()
   if #steps == 0 then add(GREEN .. "Nothing urgent. Keep questing!|r") end

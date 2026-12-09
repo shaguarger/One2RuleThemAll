@@ -106,6 +106,8 @@ function UI:UpdateHUD()
     local rested = st.rested > 0 and string.format("  |cff8080ffrested %.0f%%|r", st.rested / st.max * 100) or ""
     lines[1] = string.format("%sLv %d|r  %.1f%%%s", ns.C, st.level, st.pct, rested)
     lines[2] = string.format("XP/h %s%s|r   level in %s%s|r", WHITE, ns.Short(st.xpPerHour), WHITE, st.ttl and ns.Time(st.ttl) or "...")
+    local cap = ns.Session:ToCapText(st)
+    if cap then lines[#lines + 1] = "Lv " .. cap end
     if st.killsToLevel then
       lines[#lines + 1] = string.format("~%s%d|r kills to level  (%s xp/kill)", WHITE, st.killsToLevel, ns.Short(st.avgKillXP))
     end
@@ -645,6 +647,8 @@ local function OverviewCompact(st, c)
     add(string.format("XP/h %s%s|r   level in %s%s|r   kills %d%s   quests %d", WHITE, ns.Short(st.xpPerHour),
       WHITE, st.ttl and ns.Time(st.ttl) or "...", st.kills,
       st.killsToLevel and (GREY .. " (~" .. st.killsToLevel .. " to go)|r") or "", st.quests))
+    local cap = ns.Session:ToCapText(st)
+    if cap then add("Level " .. cap) end
   end
   add(string.format("Session %s   gold/h %s   deaths %s%d|r", ns.Time(st.elapsed), ns.Money(st.moneyPerHour),
     st.deaths > 0 and RED or WHITE, st.deaths))
@@ -673,6 +677,8 @@ local function Overview()
   else
     add(string.format("XP %s / %s  (%.1f%%)   %s to go   rested %s", ns.Commas(st.cur), ns.Commas(st.max), st.pct,
       ns.Commas(st.remaining), ns.Short(st.rested)))
+    local cap = ns.Session:ToCapText(st, true)
+    if cap then add("Level " .. cap) end
   end
   add("Played " .. ns.Time(ns.GetPlayed()) .. "   Gold " .. ns.Money(c.money or 0))
 

@@ -6,7 +6,7 @@ One addon to rule them all, built for **WoW Forever** (interface 16001).
 
 | Feature | What you get |
 |---|---|
-| **HUD** | Level %, rested, XP/hour, time to level, kills to level, gold/hour, last-fight DPS. Drag to move, right-click to lock, left-click for the window. |
+| **HUD** | Level %, rested, XP/hour, time to level, **time to max level** (played hours from your own pace, plus a calendar date from how much you play), kills to level, gold/hour, last-fight DPS. Drag to move, right-click to lock, left-click for the window. |
 | **Overview** | Live session stats, XP split (mobs vs quests), lifetime totals, and a **Coach** with tips: rested XP, slow level, repairs, full bags, repeat killers, records within reach. |
 | **Characters** | Every character on the account: level, played, gold, item level, deaths, best DPS, last zone and when you last saw them. Account gold and played time totals. |
 | **Goals** | Per-character goal list. "Reach level 40" or "Save 100g" track and complete themselves. |

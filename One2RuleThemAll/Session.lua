@@ -183,3 +183,104 @@ function S:GetStats()
   end
   return st
 end
+
+---------------------------------------------------------------------------
+-- Time to max level
+---------------------------------------------------------------------------
+-- XP needed per level (classic curve). Forever's own numbers come from
+-- UnitXPMax for the current level; the rest of the curve is scaled to match.
+local XP_TABLE = {
+  400, 900, 1400, 2100, 2800, 3600, 4500, 5400, 6500, 7600,
+  8800, 10100, 11400, 12900, 14400, 16000, 17700, 19400, 21300, 23200,
+  25200, 27300, 29400, 31700, 34000, 36400, 38900, 41400, 44300, 47400,
+  50800, 54500, 58600, 62800, 67100, 71600, 76100, 80800, 85700, 90700,
+  95800, 101000, 106300, 111800, 117500, 123200, 129100, 135100, 141200, 147500,
+  153900, 160400, 167100, 173900, 180800, 187900, 195000, 202300, 209800,
+}
+
+-- XP per kill grows with level (same-level mob: 45 + 5 x level), so your XP
+-- per hour does too. "Effort" = XP divided by that, a level-neutral unit.
+local function MobXP(level) return 45 + 5 * level end
+
+local function LevelXP(level, scale)
+  local base = XP_TABLE[level] or XP_TABLE[#XP_TABLE] * (1 + 0.04 * (level - #XP_TABLE))
+  return base * scale
+end
+
+-- Pace = effort per played second, from three sources.
+function S:ToCap(st)
+  st = st or self:GetStats()
+  local cap = ns.MaxLevel()
+  local lvl = st.level
+  if st.maxLevel or lvl >= cap then return nil end
+  local scale = (XP_TABLE[lvl] and st.max > 1) and (st.max / XP_TABLE[lvl]) or 1
+
+  -- effort still to do
+  local effort = st.remaining / MobXP(lvl)
+  for L = lvl + 1, cap - 1 do effort = effort + LevelXP(L, scale) / MobXP(L) end
+
+  local c = ns.char
+  local paces = {}
+
+  -- 1. your last finished levels (played time per level, exact)
+  local e, t, n = 0, 0, 0
+  for L = lvl - 1, math.max(1, lvl - 5), -1 do
+    local rec = c.levels and c.levels[L]
+    if rec and rec.took and rec.took > 60 and not rec.partial then
+      e, t, n = e + LevelXP(L, scale) / MobXP(L), t + rec.took, n + 1
+    end
+  end
+  if n >= 1 and t > 0 then paces.recent = { pace = e / t, levels = n } end
+
+  -- 2. the whole character: all XP so far over total played time
+  local played = ns.GetPlayed and ns.GetPlayed()
+  if played and played > 600 then
+    local done = st.cur / MobXP(lvl)
+    for L = 1, lvl - 1 do done = done + LevelXP(L, scale) / MobXP(L) end
+    paces.life = { pace = done / played }
+  end
+
+  -- 3. this session
+  if st.xp > 0 and st.elapsed >= 900 then
+    paces.session = { pace = (st.xp / MobXP(lvl)) / st.elapsed }
+  end
+
+  local main = paces.recent or paces.life or paces.session
+  if not main then return { cap = cap, effort = effort } end
+  local res = { cap = cap, effort = effort, secs = effort / main.pace,
+    basis = paces.recent and string.format("your last %d level%s", paces.recent.levels, paces.recent.levels > 1 and "s" or "")
+      or paces.life and "your whole /played" or "this session" }
+  if paces.session and main ~= paces.session then res.sessionSecs = effort / paces.session.pace end
+
+  -- calendar estimate: how much of real time you usually play
+  local first
+  for L, rec in pairs(c.levels or {}) do
+    if rec.at and rec.played and not rec.partial and (not first or rec.at < first.at) then first = rec end
+  end
+  if first and played then
+    local real, game = time() - first.at, played - first.played
+    if real >= 3 * 86400 and game > 0 then
+      res.perDay = game / real * 86400
+      res.date = time() + res.secs / (game / real)
+    end
+  end
+  return res
+end
+
+-- "~41h played" (+ calendar date) for HUD and tabs
+function S:ToCapText(st, long)
+  local r = self:ToCap(st)
+  if not r then return nil end
+  if not r.secs then return string.format("%d in ? (need /played or 15 min of data)", r.cap) end
+  local s = string.format("%d in ~%s played", r.cap, ns.Time(r.secs))
+  if long then
+    s = s .. " |cff999999(pace of " .. r.basis
+    if r.sessionSecs then s = s .. "; today's pace: " .. ns.Time(r.sessionSecs) end
+    s = s .. ")|r"
+    if r.date then
+      s = s .. string.format("\n  you play ~%s a day, so around |cffffffff%s|r",
+        ns.Time(r.perDay), date("%d %b", r.date))
+    end
+  end
+  return s
+end

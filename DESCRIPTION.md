@@ -36,6 +36,7 @@ The HUD is a small, semi-transparent box with a gold border and a thin progress 
 **While levelling, it shows:**
 
 - **Level and progress:** for example `Lv 16  47.3%`, plus your rested XP as a percentage of the level when you have any.
+- **Time to 60:** `Lv 60 in ~38h played`. Built from your own pace (your last levels, otherwise your whole /played), adjusted because XP per hour rises as you level. The Plan tab adds today's pace and a calendar date based on how many hours a day you usually play.
 - **XP per hour and time to level:** `XP/h 18.4k   level in 42m 10s`. The rate is based on the XP you have earned this session, so it reflects how you are actually playing right now.
 - **Kills to level:** `~31 kills to level (412 xp/kill)`. This uses the average XP of your recent kills, so it adapts as you move to new zones and new mob levels.
 - **Gold per hour and session length:** `Gold/h 1g 25s   session 1h 4m`. It counts everything: loot, vendoring, quest rewards, and what you spent.

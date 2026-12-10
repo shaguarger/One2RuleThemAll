@@ -164,9 +164,9 @@ function Q.Describe(e)
 end
 
 function Q.SourceLabel(e)
-  if e.source == "map" then return "map marker" end
-  if e.source == "route" then return "route" end
-  return e.source or ""
+  -- the game's own marker / route is the normal case: not worth a label
+  if not e.source or e.source == "map" or e.source == "route" or e.source == "" then return nil end
+  return e.source
 end
 
 ---------------------------------------------------------------------------
@@ -882,7 +882,8 @@ function Q:UpdateArrow()
     local text = arrived and "|cff40ff40you're there|r" or Q.Describe(e)
     if e.complete and not arrived then text = text .. "  |cff40ff40turn in|r" end
     if not e.rel and not arrived then text = text .. "  |cff9d9d9d(north-up)|r" end
-    if extended then text = text .. "\n|cff9d9d9d" .. Q.SourceLabel(e) .. "|r" end
+    local src = extended and Q.SourceLabel(e)
+    if src then text = text .. "\n|cff9d9d9d" .. src .. "|r" end
     f.info:SetText(text)
     if arrived or extended then rows = FillRows(f, { e }, false) else FillRows(f, {}, false) end
   else

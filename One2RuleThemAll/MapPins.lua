@@ -60,7 +60,8 @@ local function NewPin(canvas)
     GameTooltip:AddLine(e.title, 1, 0.82, 0)
     for _, o in ipairs(e.objectives or {}) do GameTooltip:AddLine(o, 1, 1, 1) end
     if e.complete then GameTooltip:AddLine("Ready to turn in", 0.25, 1, 0.25) end
-    GameTooltip:AddLine(ns.Quests.Describe(e) .. "  (" .. ns.Quests.SourceLabel(e) .. ")", 0.9, 0.9, 0.9)
+    local src = ns.Quests.SourceLabel(e)
+    GameTooltip:AddLine(ns.Quests.Describe(e) .. (src and ("  (" .. src .. ")") or ""), 0.9, 0.9, 0.9)
     GameTooltip:AddLine("Click: point the arrow here", 0.6, 0.6, 0.6)
     GameTooltip:Show()
   end)

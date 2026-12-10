@@ -322,7 +322,7 @@ end
 ---------------------------------------------------------------------------
 -- Quests panel: distance + direction, compact or extended rows
 ---------------------------------------------------------------------------
-local QROWS = 14
+local QROWS = 16
 
 local function LevelColor(level)
   local c = level and Get(_G.GetQuestDifficultyColor, level)
@@ -365,7 +365,7 @@ function UI:CreateQuestsPanel()
     ColorTex(row.sel, 0.9, 0.7, 0.15, 0.12)
 
     row.arrow = row:CreateTexture(nil, "ARTWORK")
-    row.arrow:SetSize(18, 18)
+    row.arrow:SetSize(16, 16)
     ns.Quests.SetArrowTexture(row.arrow)
 
     row.title = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
@@ -396,7 +396,8 @@ function UI:CreateQuestsPanel()
       for _, o in ipairs(e.objectives or {}) do GameTooltip:AddLine(o, 1, 1, 1) end
       if e.complete then GameTooltip:AddLine("Ready to turn in", 0.25, 1, 0.25) end
       GameTooltip:AddLine(" ")
-      GameTooltip:AddLine(ns.Quests.Describe(e) .. (e.source and ("  (" .. ns.Quests.SourceLabel(e) .. ")") or ""), 0.9, 0.9, 0.9)
+      local src = ns.Quests.SourceLabel(e)
+      GameTooltip:AddLine(ns.Quests.Describe(e) .. (src and ("  (" .. src .. ")") or ""), 0.9, 0.9, 0.9)
       GameTooltip:AddLine("Click: point the arrow here   Right-click: nearest", 0.6, 0.6, 0.6)
       GameTooltip:Show()
     end)
@@ -408,7 +409,7 @@ function UI:CreateQuestsPanel()
   p.offset = 0
   p:EnableMouseWheel(true)
   p:SetScript("OnMouseWheel", function(_, delta)
-    local maxOff = math.max(0, #ns.Quests.list - UI.questRowsVisible)
+    local maxOff = math.max(0, (p.itemCount or 0) - UI.questRowsVisible)
     p.offset = math.min(maxOff, math.max(0, p.offset - delta * 3))
     UI:RenderQuests()
   end)
@@ -421,41 +422,46 @@ function UI:CreateQuestsPanel()
   self:LayoutQuestRows()
 end
 
+-- One line per quest, grouped under a zone heading:
+--   Redridge Mountains
+--   > 1. [17] Show of Force   0/5 Spiked Collar          76 yd left (NW)
 function UI:LayoutQuestRows()
   local p = self.questsPanel
-  local ext = true -- the Quests tab always shows full details
-  local h = ext and 38 or 22
-  self.questRowsVisible = ext and 8 or QROWS
+  local h = 18
+  self.questRowsVisible = QROWS
   p.mode:Show()
   for i, row in ipairs(p.rows) do
     row:SetHeight(h)
     row:ClearAllPoints()
-    row:SetPoint("TOPLEFT", 0, -26 - (i - 1) * (h + 2))
+    row:SetPoint("TOPLEFT", 0, -24 - (i - 1) * (h + 2))
     row.arrow:ClearAllPoints()
-    row.arrow:SetPoint(ext and "TOPLEFT" or "LEFT", 4, ext and -2 or 0)
+    row.arrow:SetPoint("LEFT", 14, 0)
     row.title:ClearAllPoints()
+    row.title:SetPoint("LEFT", 34, 0)
     row.dist:ClearAllPoints()
-    if ext then
-      row.title:SetPoint("TOPLEFT", 28, -3)
-      row.dist:SetPoint("TOPRIGHT", -4, -4)
-      row.title:SetPoint("TOPRIGHT", -190, -3)
-      row.detail:ClearAllPoints()
-      row.detail:SetPoint("TOPLEFT", 28, -20)
-      row.detail:SetPoint("TOPRIGHT", -4, -20)
-      row.detail:Show()
-    else
-      row.title:SetPoint("LEFT", 28, 0)
-      row.title:SetPoint("RIGHT", -190, 0)
-      row.dist:SetPoint("RIGHT", -4, 0)
-      row.detail:Hide()
-    end
+    row.dist:SetPoint("RIGHT", -4, 0)
+    row.dist:SetWidth(150)
+    row.detail:ClearAllPoints()
+    row.detail:SetPoint("LEFT", row.title, "RIGHT", 8, 0)
+    row.detail:SetPoint("RIGHT", row.dist, "LEFT", -6, 0)
+    row.detail:Show()
     if i > self.questRowsVisible then row:Hide() end
   end
 end
 
+local function ShortObjectives(e)
+  if e.complete or not e.objectives then return "" end
+  local open = {}
+  for _, o in ipairs(e.objectives) do
+    -- hide objectives that are already done ("5/5 Crisp Spider Meat")
+    local have, need = o:match("(%d+)%s*/%s*(%d+)")
+    if not (have and tonumber(have) >= tonumber(need)) then open[#open + 1] = o end
+  end
+  return table.concat(open, ", ")
+end
+
 function UI:RenderQuests()
   local p, Q = self.questsPanel, ns.Quests
-  local ext = true -- the Quests tab always shows full details
   -- two views: your quests, or quests you could pick up (from Questie)
   local list, availCount = {}, 0
   for _, e in ipairs(Q.DisplayList()) do
@@ -466,31 +472,57 @@ function UI:RenderQuests()
   p.mode:SetText(p.showAvail and "My quests" or ("To pick up (" .. availCount .. ")"))
   if not (QB and QB.ready) and not p.showAvail then p.mode:SetText("To pick up") end
   local target = ns.settings.arrow.questID
-  p.offset = math.min(p.offset or 0, math.max(0, #list - self.questRowsVisible))
+
+  -- group by zone; zones ordered by their nearest quest, quests keep the
+  -- nearest-first (or route) order inside a zone
+  local zones, byZone = {}, {}
+  for _, e in ipairs(list) do
+    local z = e.isWaypoint and "Waypoints" or e.zone or e.mapName or "Other"
+    if not byZone[z] then byZone[z] = {}; zones[#zones + 1] = z end
+    table.insert(byZone[z], e)
+  end
+  local items = {}
+  for _, z in ipairs(zones) do
+    if #zones > 1 or z ~= (Get(GetRealZoneText) or "") then items[#items + 1] = { zone = z, n = #byZone[z] } end
+    for _, e in ipairs(byZone[z]) do items[#items + 1] = e end
+  end
+  p.itemCount = #items
+  p.offset = math.min(p.offset or 0, math.max(0, #items - self.questRowsVisible))
 
   if #list == 0 and p.showAvail then
-    p.header:SetText((QB and QB.ready) and "No quests to pick up at your level nearby (Questie)."
-      or "Install Questie (with QuestieDB) to see quests you haven't started yet.")
+    p.header:SetText((QB and QB.ready) and "No quests to pick up at your level nearby."
+      or "Install Questie (with QuestieDB) to see quests you haven't started.")
   elseif #list == 0 then
     p.header:SetText("Your quest log is empty.")
   elseif not Q.hasPosition then
-    p.header:SetText("Your position isn't available here (instance or restricted area).")
+    p.header:SetText("Your position isn't available here.")
   else
-    local routeOn = ns.settings.route.enabled and ns.Quests.route and #ns.Quests.route > 1
-    p.header:SetText((p.showAvail and (#list .. " quests to pick up, nearest first.") or (#list .. " entries, nearest first.")) ..
-      (routeOn and " Numbers = shortest route." or "") .. " Click: arrow target. Right-click a [way]: delete.")
+    p.header:SetText(#list .. (p.showAvail and " to pick up" or " quests"))
   end
 
   for i, row in ipairs(p.rows) do
-    local e = i <= self.questRowsVisible and list[i + p.offset]
-    if e then
+    local e = i <= self.questRowsVisible and items[i + p.offset]
+    row.sel:Hide()
+    if e and e.zone and e.n then
+      row.questID = nil
+      row.arrow:Hide()
+      row.title:SetText(ns.C .. e.zone .. "|r" .. GREY .. "  " .. e.n .. "|r")
+      row.title:SetPoint("LEFT", 4, 0)
+      row.title:SetWidth(CONTENT_W - 20)
+      row.detail:SetText("")
+      row.dist:SetText("")
+      row:Show()
+    elseif e then
       row.questID = e.questID
+      row.title:SetPoint("LEFT", 34, 0)
       local lvl = e.level and e.level > 0 and (LevelColor(e.level) .. "[" .. e.level .. "]|r ") or ""
-      local mark = (target == e.questID) and (ns.C .. ">> |r") or ""
-      if e.step then mark = mark .. ns.C .. e.step .. ".|r " end
-      if e.isWaypoint then lvl = "|cff9d9d9d[way]|r " end
-      local done = e.complete and "  |cff40ff40(turn in)|r" or ""
+      local mark = e.step and (ns.C .. e.step .. ".|r ") or ""
+      if e.isWaypoint then lvl = "" end
+      if e.isAvailable then lvl = "|cffffff40!|r " .. lvl end
+      local done = e.complete and " |cff40ff40turn in|r" or ""
       row.title:SetText(mark .. lvl .. e.title .. done)
+      row.title:SetWidth(math.min(row.title:GetStringWidth() + 2, CONTENT_W - 200))
+      row.detail:SetText(e.isAvailable and ("from " .. (e.giver or "?")) or ShortObjectives(e))
       row.dist:SetText(Q.Describe(e))
       if e.dist then
         row.arrow:Show()
@@ -499,15 +531,7 @@ function UI:RenderQuests()
       else
         row.arrow:Hide()
       end
-      if target == e.questID then row.sel:Show() else row.sel:Hide() end
-      if ext then
-        local parts = {}
-        if e.isAvailable then parts[#parts + 1] = "|cffffff40from " .. (e.giver or "?") .. "|r" end
-        if e.zone then parts[#parts + 1] = e.zone end
-        if e.source then parts[#parts + 1] = Q.SourceLabel(e) end
-        if e.objectives and #e.objectives > 0 then parts[#parts + 1] = table.concat(e.objectives, ", ") end
-        row.detail:SetText(table.concat(parts, GREY .. "  -  |r"))
-      end
+      if target == e.questID then row.sel:Show() end
       row:Show()
     else
       row.questID = nil
@@ -518,14 +542,14 @@ function UI:RenderQuests()
   local unknown = 0
   for _, e in ipairs(list) do if not e.dist and not e.fixedDist then unknown = unknown + 1 end end
   local foot = {}
-  if #list > self.questRowsVisible then
-    foot[#foot + 1] = string.format("Showing %d-%d of %d (mouse wheel to scroll).", p.offset + 1,
-      math.min(#list, p.offset + self.questRowsVisible), #list)
+  if #items > self.questRowsVisible then
+    foot[#foot + 1] = string.format("%d-%d of %d, mouse wheel scrolls.", p.offset + 1,
+      math.min(#items, p.offset + self.questRowsVisible), #items)
   end
-  if unknown > 0 then
-    foot[#foot + 1] = unknown .. " without a known location: accept or progress them once and the addon remembers where."
-  end
-  p.footer:SetText(table.concat(foot, "   "))
+  local routeOn = ns.settings.route.enabled and Q.route and #Q.route > 1
+  foot[#foot + 1] = (routeOn and "Numbers = route. " or "") .. "Click: arrow. Hover: details."
+  if unknown > 0 then foot[#foot + 1] = unknown .. " without location yet." end
+  p.footer:SetText(table.concat(foot, "  "))
 end
 
 function UI:RenderQuestsIfShown()

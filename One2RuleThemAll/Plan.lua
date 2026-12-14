@@ -131,7 +131,31 @@ function Plan.NextSteps()
     end
     return table.concat(t, ", ")
   end
-  if #turnIn > 0 then add(3, GREEN .. "Turn in " .. #turnIn .. " finished quest(s):|r " .. names(turnIn)) end
+  if #turnIn > 0 then
+    -- group by the zone where you hand them in; zones ordered by their
+    -- nearest turn-in, quests inside a zone nearest first
+    local areas, byName = {}, {}
+    for _, e in ipairs(turnIn) do
+      local z = e.mapName or e.zone or "Unknown location"
+      local home = byName[z]
+      if not home then home = { name = z, list = {} }; byName[z] = home; areas[#areas + 1] = home end
+      home.list[#home.list + 1] = e
+      if e.dist and (not home.dist or e.dist < home.dist) then home.dist, home.near = e.dist, e end
+    end
+    local far = math.huge
+    local function d(x) return x.dist or far end
+    table.sort(areas, function(x, y) if d(x) ~= d(y) then return d(x) < d(y) end return x.name < y.name end)
+    local lines = { GREEN .. "Turn in " .. #turnIn .. " finished quest(s):|r" }
+    for _, a in ipairs(areas) do
+      table.sort(a.list, function(x, y) if d(x) ~= d(y) then return d(x) < d(y) end return x.title < y.title end)
+      lines[#lines + 1] = string.format("     %s%s|r%s", C, a.name,
+        a.near and (GREY .. "  " .. Q.Describe(a.near) .. "|r") or "")
+      for _, e in ipairs(a.list) do
+        lines[#lines + 1] = "         " .. e.title .. (e.dist and (GREY .. "  " .. Q.Yards(e.dist) .. "|r") or "")
+      end
+    end
+    add(3, table.concat(lines, "\n"))
+  end
   if #now > 0 then add(4, "Do now (your level): " .. names(now, 5)) end
   if #dungeon > 0 then
     local d = ns.Data.DungeonsFor(lvl, Faction())

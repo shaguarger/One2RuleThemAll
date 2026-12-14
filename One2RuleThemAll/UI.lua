@@ -901,7 +901,11 @@ function UI:OnLogin()
     UI:UpdateHUD()
     UI.ticks = UI.ticks + 1
     -- live tabs refresh every few seconds while open
-    if UI.win:IsShown() and ns.settings.tab == "overview" and UI.ticks % 3 == 0 then UI:Refresh() end
+    if UI.win:IsShown() then
+      local tab = ns.settings.tab
+      -- Plan: distances to turn-ins change as you walk
+      if (tab == "overview" and UI.ticks % 3 == 0) or (tab == "plan" and UI.ticks % 2 == 0) then UI:Refresh() end
+    end
   end)
   UI:UpdateHUD()
 

@@ -236,16 +236,19 @@ function G.ShowCopy()
   f.edit:HighlightText()
 end
 
+local AddCopyButton
+
 -- open the main window on the Gear tab (or close it if it's already there)
 function G.Toggle()
   local UI = ns.UI
   if not (UI and UI.win) then return end
+  AddCopyButton()
   if UI.win:IsShown() and ns.settings.tab == "gear" then UI.win:Hide() return end
   UI.win:Show()
   UI:SelectTab("gear")
 end
 
-local function AddCopyButton()
+function AddCopyButton()
   local UI = ns.UI
   if not (UI and UI.win and UI.win.viewBtn) or G.copyBtn then return end
   local b = CreateFrame("Button", nil, UI.win, "UIPanelButtonTemplate")
@@ -253,7 +256,7 @@ local function AddCopyButton()
   b:SetPoint("RIGHT", UI.win.viewBtn, "LEFT", -6, 0)
   b:SetText("Copy text")
   b:SetScript("OnClick", G.ShowCopy)
-  b:Hide()
+  b:SetShown(UI.win:IsShown() and ns.settings.tab == "gear")
   G.copyBtn = b
   hooksecurefunc(UI, "Refresh", function()
     b:SetShown(UI.win:IsShown() and ns.settings.tab == "gear")
@@ -291,7 +294,9 @@ function G:OnLogin()
     ns.UI.extraTabs = ns.UI.extraTabs or {}
     ns.UI.extraTabs.gear = G.Render
   end
+  -- the main window is created by UI.lua, which logs in after this module
   AddCopyButton()
+  ns:After(0, AddCopyButton)
   ns:Command("gear", "- Gear tab: every slot with stats, to screenshot or copy", G.Toggle)
   ns:On("PLAYER_EQUIPMENT_CHANGED", function()
     local UI = ns.UI

@@ -135,6 +135,7 @@ local TABS = {
   { key = "plan", label = "Plan" },
   { key = "chars", label = "Chars" },
   { key = "quests", label = "Quests" },
+  { key = "bank", label = "Bank" },
   { key = "goals", label = "Goals" },
   { key = "deaths", label = "Deaths" },
   { key = "timeline", label = "Timeline" },
@@ -186,8 +187,8 @@ function UI:CreateWindow()
   win.tabs = {}
   for i, def in ipairs(TABS) do
     local b = CreateFrame("Button", nil, win, "UIPanelButtonTemplate")
-    b:SetSize(72, 22)
-    b:SetPoint("TOPLEFT", 14 + (i - 1) * 74, -46)
+    b:SetSize(64, 22)
+    b:SetPoint("TOPLEFT", 14 + (i - 1) * 66, -46)
     b:SetText(def.label)
     b:SetScript("OnClick", function() UI:SelectTab(def.key) end)
     b.key = def.key

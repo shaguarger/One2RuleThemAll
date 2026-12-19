@@ -212,6 +212,7 @@ local DEFAULTS = {
     questie = { use = true, available = true, availableInRoute = true, hideOwnPins = true },
     advisor = { tooltips = true, upgrades = true, rewards = true },
     plan = { levelCard = true },
+    bank = { tooltips = true },
     questView = "compact",
   },
   chars = {},

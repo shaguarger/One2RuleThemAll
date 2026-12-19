@@ -30,6 +30,7 @@ One addon to rule them all, built for **WoW Forever** (interface 16001).
 | **Level-up card** | On every ding: new spells and costs, talent point, zones and dungeons now in range, profession rank unlocks. `/o2r levelcard` shows it again. |
 | **Gear & loot advisor** | A line on every item tooltip: **UPGRADE +x%** (Forever stat weights, class-aware), **KEEP** (profession material, quest item, future upgrade), **SELL** or **AH**. Chat note when an upgrade lands in your bags; best quest reward highlighted at turn-in. `/o2r bags`. |
 | **Questie integration** | With Questie + QuestieDB installed: quests you can pick up now (giver, distance) in the Quests tab, list, route and callouts; objective and turn-in spots for active quests without a game marker. Reads Questie at runtime through QuestieDB's public API; nothing copied. |
+| **Bank** | Remembers every character's bank (and the warband bank) from your last visit. **Bank tab:** contents grouped by item type, with when you last saw it. **Tooltips:** "You: bags 3, bank 12" plus your other characters (`/o2r banktips`). **Search:** `/o2r bank linen` finds an item in every bag and bank. |
 | **Auto-sell junk** | Opening any merchant sells every grey item automatically and prints what you earned. Lifetime junk gold is tracked. `/o2r junk` toggles it. |
 | **Danger guard** | Warns when you target skull-level enemies, mobs +3 levels or more, elites, bosses or hostile players. |
 
@@ -45,6 +46,7 @@ One addon to rule them all, built for **WoW Forever** (interface 16001).
 /o2r mappins         quest markers on the world map
 /way 45.2 60.1 Name  waypoint (also /o2r way; /way clear | list)
 /o2r route           route mode on/off
+/o2r bank [text]     bank tab, or search all bags and banks
 /o2r eatkey F        key for the eat & drink button (/o2r eatkey clear)
 /o2r reset           restart session    /o2r help
 ```

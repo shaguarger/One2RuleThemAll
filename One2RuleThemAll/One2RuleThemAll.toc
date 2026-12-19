@@ -30,4 +30,5 @@ MapPins.lua
 MiniPins.lua
 Advisor.lua
 Plan.lua
+Bank.lua
 UI.lua

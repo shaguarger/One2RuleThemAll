@@ -178,6 +178,12 @@ function A.Evaluate(link, bound)
   if info.quality == 0 then return "SELL", "grey item" .. (info.sell > 0 and (" (" .. ns.Money(info.sell) .. ")") or "") end
 
   if SLOTS[info.equipLoc] then
+    -- the item you're wearing (character sheet, or the "Equipped" compare
+    -- tooltip): nothing to recommend, it would only compare with itself
+    for _, sl in ipairs(SLOTS[info.equipLoc]) do
+      local worn = Equipped(sl)
+      if worn and tonumber(worn:match("item:(%d+)")) == itemID then return nil end
+    end
     if not Usable(info, class, level) then
       if bound or info.bind == 1 then return "SELL", "your class can't use it" end
       if info.quality >= 2 then return "AH", "can't use it, but it's bind-on-equip" end

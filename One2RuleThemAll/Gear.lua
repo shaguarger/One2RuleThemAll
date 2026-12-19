@@ -1,5 +1,5 @@
 -- One2RuleThemAll - Gear sheet
--- A small "Gear list" button on the character sheet opens one compact page
+-- A small "Gear list" button on the character sheet opens the Gear tab: one page
 -- with everything about your character: every slot with item, item level,
 -- required level, stats and Equip: effects, plus your stats, talents,
 -- professions and the upgrades waiting in your bags. Made to be
@@ -179,13 +179,19 @@ function G.Build()
 end
 
 ---------------------------------------------------------------------------
--- Window
+-- Gear tab in the main window, plus a small copy box
 ---------------------------------------------------------------------------
-local W = 640
+function G.Render()
+  if InCombatLockdown() then return GREY .. "Item details are hidden in combat; this fills in after the fight.|r" end
+  local colored, plain = G.Build()
+  G.plain = plain
+  return colored
+end
 
-local function CreateSheet()
-  local f = CreateFrame("Frame", "One2RuleThemAllGearSheet", UIParent, _G.BackdropTemplateMixin and "BackdropTemplate" or nil)
-  f:SetSize(W, 420)
+local function CopyBox()
+  if G.copy then return G.copy end
+  local f = CreateFrame("Frame", "One2RuleThemAllGearCopy", UIParent, _G.BackdropTemplateMixin and "BackdropTemplate" or nil)
+  f:SetSize(560, 360)
   f:SetPoint("CENTER")
   f:SetFrameStrata("DIALOG")
   f:SetMovable(true)
@@ -193,76 +199,65 @@ local function CreateSheet()
   f:RegisterForDrag("LeftButton")
   f:SetScript("OnDragStart", f.StartMoving)
   f:SetScript("OnDragStop", f.StopMovingOrSizing)
-  f:SetClampedToScreen(true)
   if f.SetBackdrop then
     f:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
       edgeSize = 14, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
     f:SetBackdropColor(0.03, 0.03, 0.05, 0.97)
     f:SetBackdropBorderColor(0.9, 0.7, 0.15, 1)
   end
-  tinsert(UISpecialFrames, "One2RuleThemAllGearSheet")
-
-  f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  f.title:SetPoint("TOPLEFT", 12, -10)
-  f.title:SetText("One2RuleThemAll  -  Gear list")
-
+  tinsert(UISpecialFrames, "One2RuleThemAllGearCopy")
+  local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  title:SetPoint("TOPLEFT", 12, -10)
+  title:SetText("Gear list - press Ctrl+C to copy")
   local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
   close:SetPoint("TOPRIGHT", 0, 0)
-
-  f.copy = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-  f.copy:SetSize(90, 20)
-  f.copy:SetPoint("TOPRIGHT", -32, -6)
-  f.copy:SetText("Copy text")
-
-  f.text = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  f.text:SetPoint("TOPLEFT", 12, -34)
-  f.text:SetWidth(W - 24)
-  f.text:SetJustifyH("LEFT")
-  f.text:SetJustifyV("TOP")
-  f.text:SetSpacing(2)
-
-  -- copy mode: plain text in an edit box, already selected
-  f.scroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
-  f.scroll:SetPoint("TOPLEFT", 12, -34)
-  f.scroll:SetPoint("BOTTOMRIGHT", -30, 12)
-  f.edit = CreateFrame("EditBox", nil, f.scroll)
+  local scroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
+  scroll:SetPoint("TOPLEFT", 12, -32)
+  scroll:SetPoint("BOTTOMRIGHT", -30, 12)
+  f.edit = CreateFrame("EditBox", nil, scroll)
   f.edit:SetMultiLine(true)
   f.edit:SetAutoFocus(false)
   f.edit:SetFontObject(ChatFontNormal)
-  f.edit:SetWidth(W - 50)
-  f.edit:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-  f.scroll:SetScrollChild(f.edit)
-  f.scroll:Hide()
-
-  f.copy:SetScript("OnClick", function()
-    if f.scroll:IsShown() then
-      f.scroll:Hide(); f.text:Show(); f.copy:SetText("Copy text")
-    else
-      f.text:Hide(); f.scroll:Show(); f.copy:SetText("Back")
-      f.edit:SetText(f.plain or "")
-      f.edit:SetFocus()
-      f.edit:HighlightText()
-      ns.Print("text selected: press Ctrl+C to copy.")
-    end
-  end)
+  f.edit:SetWidth(510)
+  f.edit:SetScript("OnEscapePressed", function() f:Hide() end)
+  scroll:SetScrollChild(f.edit)
   f:Hide()
+  G.copy = f
   return f
 end
 
-function G.Show()
+function G.ShowCopy()
   if InCombatLockdown() then ns.Print("item details are hidden in combat; try after the fight.") return end
-  G.sheet = G.sheet or CreateSheet()
-  local f = G.sheet
-  local colored, plain = G.Build()
-  f.plain = plain
-  f.text:SetText(colored)
-  f.scroll:Hide(); f.text:Show(); f.copy:SetText("Copy text")
-  f:SetHeight(math.max(200, f.text:GetStringHeight() + 50))
+  local _, plain = G.Build()
+  local f = CopyBox()
+  f.edit:SetText(plain)
   f:Show()
+  f.edit:SetFocus()
+  f.edit:HighlightText()
 end
 
+-- open the main window on the Gear tab (or close it if it's already there)
 function G.Toggle()
-  if G.sheet and G.sheet:IsShown() then G.sheet:Hide() else G.Show() end
+  local UI = ns.UI
+  if not (UI and UI.win) then return end
+  if UI.win:IsShown() and ns.settings.tab == "gear" then UI.win:Hide() return end
+  UI.win:Show()
+  UI:SelectTab("gear")
+end
+
+local function AddCopyButton()
+  local UI = ns.UI
+  if not (UI and UI.win and UI.win.viewBtn) or G.copyBtn then return end
+  local b = CreateFrame("Button", nil, UI.win, "UIPanelButtonTemplate")
+  b:SetSize(86, 20)
+  b:SetPoint("RIGHT", UI.win.viewBtn, "LEFT", -6, 0)
+  b:SetText("Copy text")
+  b:SetScript("OnClick", G.ShowCopy)
+  b:Hide()
+  G.copyBtn = b
+  hooksecurefunc(UI, "Refresh", function()
+    b:SetShown(UI.win:IsShown() and ns.settings.tab == "gear")
+  end)
 end
 
 ---------------------------------------------------------------------------
@@ -280,7 +275,7 @@ local function AddButton()
   b:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     GameTooltip:AddLine("Gear list", 1, 0.82, 0)
-    GameTooltip:AddLine("All slots, stats and bag upgrades on one page:\nscreenshot it or copy the text and ask an AI what to upgrade.", 1, 1, 1, true)
+    GameTooltip:AddLine("Opens the Gear tab: all slots, stats and bag upgrades on one page.\nScreenshot it or use Copy text and ask an AI what to upgrade.", 1, 1, 1, true)
     GameTooltip:Show()
   end)
   b:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -292,8 +287,14 @@ function G:OnLogin()
   if not G.button and _G.CharacterFrame then
     _G.CharacterFrame:HookScript("OnShow", AddButton)
   end
-  ns:Command("gear", "- gear list: every slot with stats, to screenshot or copy", G.Toggle)
+  if ns.UI then
+    ns.UI.extraTabs = ns.UI.extraTabs or {}
+    ns.UI.extraTabs.gear = G.Render
+  end
+  AddCopyButton()
+  ns:Command("gear", "- Gear tab: every slot with stats, to screenshot or copy", G.Toggle)
   ns:On("PLAYER_EQUIPMENT_CHANGED", function()
-    if G.sheet and G.sheet:IsShown() and not InCombatLockdown() then G.Show() end
+    local UI = ns.UI
+    if UI and UI.win and UI.win:IsShown() and ns.settings.tab == "gear" and not InCombatLockdown() then UI:Refresh() end
   end)
 end

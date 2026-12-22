@@ -164,8 +164,7 @@ local function KeepReason(info, itemID)
   return nil
 end
 
--- Returns verdict, text (or nil when there's nothing useful to say).
-function A.Evaluate(link, bound)
+local function Judge(link, bound)
   if not link or InCombatLockdown() then return nil end
   local info = Info(link)
   if not info then return nil end
@@ -207,6 +206,21 @@ function A.Evaluate(link, bound)
     return "SELL", "consumable far below your level"
   end
   return nil
+end
+
+-- Returns verdict, text (or nil when there's nothing useful to say).
+function A.Evaluate(link, bound)
+  local verdict, text = Judge(link, bound)
+  if verdict == "SELL" then
+    local info = Info(link)
+    -- no vendor price: "SELL" is impossible advice, and such items often
+    -- start or belong to something (readable, unique, quest-related)
+    if info and info.sell <= 0 then
+      if info.quality == 0 then return "KEEP", "can't be sold; check what it does before deleting it" end
+      return nil
+    end
+  end
+  return verdict, text
 end
 
 local COLORS = { UPGRADE = "|cff40ff40", KEEP = "|cff80ccff", SELL = "|cffff8040", AH = "|cffffd200" }

@@ -93,15 +93,96 @@ local function Usable(info, class, level)
   return false
 end
 
+---------------------------------------------------------------------------
+-- Spell damage, including single-school bonuses ("+7 Frost damage")
+---------------------------------------------------------------------------
+-- main school first; the others the class casts count a quarter
+local SCHOOLS = {
+  MAGE = { "frost", "fire", "arcane" }, WARLOCK = { "shadow", "fire" }, PRIEST = { "shadow", "holy" },
+  PALADIN = { "holy" }, SHAMAN = { "nature", "fire", "frost" }, DRUID = { "nature", "arcane" },
+}
+local SCHOOL_NAMES = { "arcane", "fire", "frost", "holy", "nature", "shadow" }
+-- several keys can describe the same bonus, so these are never summed
+local SPELL_KEYS = { ITEM_MOD_SPELL_POWER_SHORT = true, ITEM_MOD_SPELL_DAMAGE_DONE_SHORT = true }
+local HEAL_KEY = "ITEM_MOD_SPELL_HEALING_DONE_SHORT"
+
+-- a mage with most talent points in another tree uses that tree's school
+local function MainSchool(class)
+  local list = SCHOOLS[class]
+  if not list then return nil end
+  if class == "MAGE" and _G.GetTalentTabInfo then
+    local top, school = 0, nil
+    for i, name in ipairs({ "arcane", "fire", "frost" }) do
+      local ok, a, _, c, _, e = pcall(_G.GetTalentTabInfo, i)
+      local pts = ok and (type(a) == "number" and e or c)
+      if type(pts) == "number" and not ns.IsSecret(pts) and pts > top then top, school = pts, name end
+    end
+    if school then return school end
+  end
+  return list[1]
+end
+
+local function SchoolWeight(school, class)
+  if school == MainSchool(class) then return 1 end
+  for _, s in ipairs(SCHOOLS[class] or {}) do if s == school then return 0.25 end end
+  return 0
+end
+
+-- What the tooltip says: all-school damage, and { frost = 7, ... }
+local function TooltipSpellDamage(link)
+  local all, schools = 0, {}
+  local TI = _G.C_TooltipInfo
+  local data = TI and TI.GetHyperlink and Get(TI.GetHyperlink, link)
+  if type(data) ~= "table" or type(data.lines) ~= "table" then return all, schools end
+  for _, line in ipairs(data.lines) do
+    local t = line.leftText
+    if type(t) == "string" and not ns.IsSecret(t) then
+      t = t:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("%s+", " "):lower()
+      local n = t:match("^equip: increases damage and healing done by magical spells and effects by up to (%d+)")
+        or t:match("^%+(%d+) spell damage") or t:match("^%+(%d+) spell power")
+      if n then all = all + tonumber(n) end
+      local school, v = t:match("^equip: increases damage done by (%a+) spells and effects by up to (%d+)")
+      if not school then v, school = t:match("^%+(%d+) (%a+) spell damage") end
+      if school then schools[school] = (schools[school] or 0) + tonumber(v) end
+    end
+  end
+  return all, schools
+end
+
+local function SpellScore(link, stats, w, class)
+  local weight = w.ITEM_MOD_SPELL_POWER_SHORT
+  if not weight then return 0 end
+  local all, schools = TooltipSpellDamage(link)
+  local heal, fromStats = 0, {}
+  for key, v in pairs(stats) do
+    if type(v) == "number" and not ns.IsSecret(v) then
+      if SPELL_KEYS[key] then all = math.max(all, v)
+      elseif key == HEAL_KEY then heal = v
+      else
+        local label = (key .. " " .. tostring(_G[key] or "")):lower()
+        if label:find("damage") and not label:find("resist") then
+          for _, s in ipairs(SCHOOL_NAMES) do if label:find(s) then fromStats[s] = v end end
+        end
+      end
+    end
+  end
+  local score = all * weight + math.max(0, heal - all) * (w[HEAL_KEY] or 0)
+  for _, s in ipairs(SCHOOL_NAMES) do
+    score = score + math.max(schools[s] or 0, fromStats[s] or 0) * weight * SchoolWeight(s, class)
+  end
+  return score
+end
+
 function A.Score(link, class)
   local stats = Get(C_Item.GetItemStats, link)
   if type(stats) ~= "table" then return 0 end
-  local w = ROLE[class or Class()] or CASTER
-  local score = 0
+  class = class or Class()
+  local w = ROLE[class] or CASTER
+  local score = SpellScore(link, stats, w, class)
   for key, v in pairs(stats) do
     if type(v) == "number" and not ns.IsSecret(v) then
       local weight = w[key]
-      if weight then
+      if weight and not SPELL_KEYS[key] and key ~= HEAL_KEY then
         -- classic-style items give hit/crit as whole percent: worth ~10 points each
         if key:find("HIT") or key:find("CRIT") then if v <= 5 then v = v * 10 end end
         score = score + v * weight
@@ -193,6 +274,8 @@ local function Judge(link, bound)
     local pct = (old and old > 0) and (delta / old * 100) or nil
     local oldName = oldLink and (Info(oldLink) or {}).name or "empty slot"
     if delta > 0.5 then
+      -- a tiny old score makes the percentage meaningless ("+1189%")
+      if pct and pct > 200 then pct = nil end
       local txt = pct and string.format("+%d%% vs %s", math.floor(pct + 0.5), oldName) or ("better than " .. oldName)
       if info.minLevel > level then return "KEEP", "upgrade at level " .. info.minLevel .. " (" .. txt .. ")" end
       return "UPGRADE", txt
